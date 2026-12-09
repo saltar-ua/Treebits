@@ -17,6 +17,43 @@ if ! xcrun --find swiftc >/dev/null 2>&1; then
   exit 1
 fi
 
+# Перевірка інструментів: у нових SDK @State у SwiftUI — макрос, і компілятор має вміти його розгорнути.
+# Якщо Command Line Tools не збігаються з SDK, пробуємо Xcode.app; інакше зупиняємось із поясненням.
+mkdir -p build
+preflight() {
+  printf 'import SwiftUI\nstruct P: View { @State var on = false; var body: some View { Text(on ? "a" : "b") } }\n' > build/preflight.swift
+  xcrun swiftc -typecheck -swift-version 5 -target "$(uname -m)-apple-macos$MIN_MACOS" build/preflight.swift >build/preflight.log 2>&1
+}
+if ! preflight; then
+  XCODE=""
+  for X in /Applications/Xcode.app /Applications/Xcode-beta.app; do [ -d "$X/Contents/Developer" ] && { XCODE="$X"; break; }; done
+  if [ -n "$XCODE" ] && DEVELOPER_DIR="$XCODE/Contents/Developer" preflight; then
+    export DEVELOPER_DIR="$XCODE/Contents/Developer"
+    echo "→ Command Line Tools не підходять до SDK, збираю через $XCODE"
+  else
+    cat build/preflight.log >&2 2>/dev/null || true
+    cat >&2 <<'MSG'
+
+✗ The Swift compiler can't build SwiftUI with this macOS SDK (the SwiftUI macro plugin is
+  missing or doesn't match). Usually the Command Line Tools are older/newer than the SDK.
+  Fix one of these, then run ./install.sh again:
+    sudo xcode-select -s /Applications/Xcode.app        # if Xcode is installed
+    sudo rm -rf /Library/Developer/CommandLineTools && xcode-select --install
+
+✗ Компілятор Swift не може зібрати SwiftUI з цим SDK macOS (немає плагіна макросів SwiftUI
+  або він не збігається). Зазвичай Command Line Tools старші чи новіші за SDK.
+  Виправ одним зі способів і запусти ./install.sh ще раз:
+    sudo xcode-select -s /Applications/Xcode.app        # якщо встановлено Xcode
+    sudo rm -rf /Library/Developer/CommandLineTools && xcode-select --install
+
+MSG
+    echo "swift --version:        $(xcrun swift --version 2>&1 | head -1)" >&2
+    echo "xcrun --show-sdk-version: $(xcrun --sdk macosx --show-sdk-version 2>&1 | tail -1)" >&2
+    echo "xcode-select -p:        $(xcode-select -p 2>&1)" >&2
+    exit 1
+  fi
+fi
+
 BASE="$HOME/.claude/treebits"            # дані та хук
 APP="$HOME/Applications/Treebits.app"
 mkdir -p build "$BASE/bin" "$BASE/sessions" "$HOME/Applications"

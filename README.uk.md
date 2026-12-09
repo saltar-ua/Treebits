@@ -112,6 +112,10 @@ cd treebits
 - **Універсальний доступ** (Системні параметри → Конфіденційність і безпека → Універсальний доступ → Treebits): підняти саме те вікно, де відкрита сесія, в інших терміналах і редакторах. Після кожного `./install.sh` застосунок отримує новий підпис, тож у цьому списку Treebits треба вимкнути й увімкнути знову.
 - **Сповіщення:** macOS спитає при першому запуску.
 
+### Якщо збирання не вдається
+
+Якщо збирання зупиняється з `external macro implementation type 'SwiftUIMacros.StateMacro' could not be found` (або `plugin for module 'SwiftUIMacros' not found`), Command Line Tools не збігаються з SDK macOS. `install.sh` перевіряє це заздалегідь і, якщо є `/Applications/Xcode.app`, збирає через нього. Інакше виконай `sudo xcode-select -s /Applications/Xcode.app` або перевстанови інструменти: `sudo rm -rf /Library/Developer/CommandLineTools && xcode-select --install`, і запусти `./install.sh` ще раз.
+
 ## Інші агенти
 
 `install.sh` додає хук лише тим інструментам, що встановлені на Mac, і не чіпає чужих записів. Поруч із кожним конфігом лишається копія `*.treebits-backup`, а `uninstall.sh` прибирає лише свої записи.

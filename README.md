@@ -113,6 +113,10 @@ Permissions:
 - **Accessibility** (System Settings → Privacy & Security → Accessibility → Treebits): raising the exact window of a session in other terminals and editors. Each `./install.sh` gives the app a new signature, so toggle Treebits off and on in that list again.
 - **Notifications:** macOS asks on first launch.
 
+### Troubleshooting
+
+If the build stops with `external macro implementation type 'SwiftUIMacros.StateMacro' could not be found` (or `plugin for module 'SwiftUIMacros' not found`), the Command Line Tools don't match the macOS SDK. `install.sh` checks this first and switches to `/Applications/Xcode.app` when it's installed. Otherwise run `sudo xcode-select -s /Applications/Xcode.app`, or reinstall the tools: `sudo rm -rf /Library/Developer/CommandLineTools && xcode-select --install`, then run `./install.sh` again.
+
 ## Other agents
 
 `install.sh` adds a hook only to tools that are installed on the Mac and never touches other entries. A `*.treebits-backup` copy stays next to each config, and `uninstall.sh` removes only its own entries.
