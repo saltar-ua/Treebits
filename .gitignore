@@ -1,0 +1,18 @@
+# збірка
+build/
+.build/
+.swiftpm/
+*.vsix
+Bridge/node_modules/
+
+# старі копії коду (тепер історія в git)
+backup/
+
+# звуки
+*.wav
+*.m4a
+*.aiff
+*.mp3
+
+# macOS
+.DS_Store

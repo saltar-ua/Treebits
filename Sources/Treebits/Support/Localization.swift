@@ -1,0 +1,218 @@
+// Treebits — мови інтерфейсу: українська й англійська
+
+import Foundation
+
+enum Lang {
+    /// Вибір у налаштуваннях: "system", "uk" або "en"
+    static var preference: String {
+        get { UserDefaults.standard.string(forKey: "lang") ?? "system" }
+        set { UserDefaults.standard.set(newValue, forKey: "lang"); code = resolve(newValue); share() }
+    }
+    /// Мова, якою зараз говорить інтерфейс: "uk" або "en"
+    static private(set) var code = resolve(UserDefaults.standard.string(forKey: "lang") ?? "system")
+
+    /// Системна мова: українська, якщо вона перша серед українська/англійська у вподобаннях macOS; інакше англійська
+    static func resolve(_ pref: String) -> String {
+        if pref == "uk" || pref == "en" { return pref }
+        for l in Locale.preferredLanguages {
+            if l.hasPrefix("uk") { return "uk" }
+            if l.hasPrefix("en") { return "en" }
+        }
+        return "en"
+    }
+
+    /// Хук пише тексти дій у файли сесій — він читає мову з цього файлу
+    static func share() {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/treebits/lang")
+        try? code.write(to: url, atomically: true, encoding: .utf8)
+    }
+}
+
+/// Перекладає рядок інтерфейсу. Ключ — український текст; %@ замінюються аргументами по черзі.
+func L(_ key: String, _ args: String...) -> String {
+    var s = Lang.code == "uk" ? key : (english[key] ?? key)
+    for a in args {
+        guard let r = s.range(of: "%@") else { break }
+        s.replaceSubrange(r, with: a)
+    }
+    return s
+}
+
+private let english: [String: String] = [
+    " тому": " ago",
+    "! хуки є, але Codex запускає їх лише після /hooks → довірити": "! hooks installed, but Codex runs them only after /hooks → trust",
+    "%@ · %@: %@. Клікни, щоб показати лише їх": "%@ · %@: %@. Click to show only these",
+    "%@ · сесії": "%@ · sessions",
+    "%@ год": "%@ h",
+    "%@ год %@ хв": "%@ h %@ min",
+    "%@ токенів": "%@ tokens",
+    "%@ хв": "%@ min",
+    "%@ чекає на тебе": "%@ is waiting for you",
+    "%@: відповідь у чаті": "%@: replied in chat",
+    "%@: готово": "%@: done",
+    "%@: запаморочення": "%@: dizzy",
+    "%@: контекст %@%": "%@: context %@%",
+    "%@\nТермінал: %@ · %@ · pid %@": "%@\nTerminal: %@ · %@ · pid %@",
+    "<1 хв": "<1 min",
+    "CLI не знайдено": "CLI not found",
+    "CLI не знайдено · хуків немає": "CLI not found · no hooks",
+    "Claude Code повідомляє про всі стани": "Claude Code reports every state",
+    "Codex: без помилок API й хмари (транскрипт не читаємо)": "Codex: no API errors or cloud (transcript isn't read)",
+    "Cursor не повідомляє про запит дозволу; помилки API й хмари не видно": "Cursor doesn't report permission prompts; API errors and cloud aren't visible",
+    "Gemini CLI: без помилок API й хмари (транскрипт не читаємо)": "Gemini CLI: no API errors or cloud (transcript isn't read)",
+    "Grok не має хуків: «в роботі», поки процес grok вантажить процесор": "Grok has no hooks: “working” while the grok process uses CPU",
+    "\nНе видно: ": "\nNot visible: ",
+    "\n⌘⇧K — показати / сховати панель": "\n⌘⇧K — show / hide the panel",
+    "АВТОЗАПУСК": "LAUNCH AT LOGIN",
+    "В": "T",
+    "В роботі": "Working",
+    "В роботі %@": "Working %@",
+    "В роботі · %@": "Working · %@",
+    "В чаті": "In chat",
+    "В чаті · %@": "In chat · %@",
+    "ВЕРСІЯ": "VERSION",
+    "ВИЙТИ З TREEBITS": "QUIT TREEBITS",
+    "ВИКЛ": "OFF",
+    "ВКЛ": "ON",
+    "Ввести «%@» в усі сесії, що зупинились через помилку API": "Type “%@” into every session stopped by an API error",
+    "Великий": "Large",
+    "Верхній край": "Top edge",
+    "Вигляд": "Look",
+    "Видалити": "Remove",
+    "Вийти з Treebits": "Quit Treebits",
+    "Виконує: ": "Running: ",
+    "Встановити": "Install",
+    "Відкрити": "Open",
+    "Відкрити папку проєкту": "Open project folder",
+    "Відкрити папку проєкту у Finder": "Open the project folder in Finder",
+    "Відкрити у Finder": "Show in Finder",
+    "Відновити: ввести «%@» у цю сесію": "Restore: type “%@” into this session",
+    "Відновлюю…": "Restoring…",
+    "Відповів у чаті": "Replied in chat",
+    "ГАРЯЧА КЛАВІША": "HOTKEY",
+    "Готово": "Done",
+    "Готово · %@": "Done · %@",
+    "ДАНІ": "DATA",
+    "Думає…": "Thinking…",
+    "Жодних подій %@, процес не навантажений": "No events for %@, process is idle",
+    "ЗВУК": "SOUND",
+    "Задачу виконано": "Task done",
+    "Запускається…": "Starting…",
+    "Згорнути": "Collapse",
+    "Зміни в конфігах — з копією *.treebits-backup": "Config changes keep a *.treebits-backup copy",
+    "Зняти фільтр": "Clear filter",
+    "Зроблено: %@": "Done: %@",
+    "КРАЙ": "EDGE",
+    "Контекст %@%": "Context %@%",
+    "Контекст майже заповнений — зроби /compact": "Context is almost full — run /compact",
+    "Кіберпанк": "Cyberpunk",
+    "Л": "L",
+    "Лівий край": "Left edge",
+    "МОВА": "LANGUAGE",
+    "Малий": "Small",
+    "Матриця": "Matrix",
+    "Можливо, зависла": "Possibly stuck",
+    "Н": "B",
+    "Налаштування": "Settings",
+    "Не вдалося відновити": "Couldn't restore",
+    "Неактивна": "Idle",
+    "Неактивні": "Idle",
+    "Немає активних сесій %@": "No active %@ sessions",
+    "Немає активних сесій %@.": "No active %@ sessions.",
+    "Нижній край": "Bottom edge",
+    "Ніхто не працює": "Nobody's working",
+    "Останнє: %@": "Last: %@",
+    "П": "R",
+    "Папка": "Folder",
+    "Перевстановити": "Reinstall",
+    "Перевірити знову": "Check again",
+    "Перезапустити всі": "Restart all",
+    "Перейти в термінал": "Go to terminal",
+    "Перейти в термінал сесії": "Go to the session's terminal",
+    "Питання": "Question",
+    "Пише %@": "Writing %@",
+    "Позначити як неактивну": "Mark as idle",
+    "Показати / сховати Treebits": "Show / hide Treebits",
+    "Помилка API": "API error",
+    "Помилка API · %@": "API error · %@",
+    "Потребує уваги": "Needs attention",
+    "Потрібне твоє рішення": "Your decision is needed",
+    "Правий край": "Right edge",
+    "Працює": "Running",
+    "Прикріпити до краю": "Dock to edge",
+    "Проєкт · стан": "Project · state",
+    "Підготував план або відповів": "Prepared a plan or replied",
+    "РОЗМІР": "SIZE",
+    "РЕЖИМ": "MODE",
+    "завжди видно": "always visible",
+    "ховається, з'являється, коли агент кличе": "hides, slides out when an agent calls you",
+    "Редагує %@": "Editing %@",
+    "Розгорнути список сесій": "Expand session list",
+    "Розмір віджета": "Widget size",
+    "СПОВІЩЕННЯ": "NOTIFICATIONS",
+    "СТИЛЬ": "STYLE",
+    "Світла": "Light",
+    "Середній": "Medium",
+    "Сесій %@: %@. Клікни, щоб розгорнути": "%@ sessions: %@. Click to expand",
+    "Сесій немає. Жоден агент зараз не працює.": "No sessions. No agent is working right now.",
+    "Сесія зупинилась через помилку API, її треба перезапустити": "The session stopped on an API error and needs a restart",
+    "Сесії": "Sessions",
+    "Системна": "System",
+    "Системні": "System",
+    "Скопіювати шлях": "Copy path",
+    "Спитала тебе через хмарну розмову, чекає відповіді": "Asked you via the cloud conversation, waiting for a reply",
+    "Сповіщення": "Notifications",
+    "ТЕМА": "THEME",
+    "ТИХІ ГОДИНИ": "QUIET HOURS",
+    "Асгард": "Asgard",
+    "Тема є лише в стилі Treebits": "Theme applies only to the Treebits style",
+    "Темна": "Dark",
+    "У цьому фільтрі зараз порожньо.": "Nothing in this filter right now.",
+    "Українська": "Українська",
+    "Фонові процеси · %@": "Background tasks · %@",
+    "Фільтр: %@": "Filter: %@",
+    "Хуки": "Hooks",
+    "Час": "Time",
+    "Чекає %@": "Waiting %@",
+    "Чекає на задачу": "Waiting for a task",
+    "Чекає на твоє рішення": "Waiting for your decision",
+    "Чекає хмару": "Waiting on cloud",
+    "Чекає хмару · %@": "Waiting on cloud · %@",
+    "Читає %@": "Reading %@",
+    "Шукає «%@»": "Searching “%@”",
+    "Шукає в інтернеті: %@": "Searching the web: %@",
+    "Шукає файли %@": "Finding files %@",
+    "банер macOS": "macOS banner",
+    "без tty": "no tty",
+    "без звуків уночі": "no sounds at night",
+    "в роботі": "working",
+    "вивід %@": "output %@",
+    "готово": "done",
+    "дозвіл": "permission",
+    "за %@": "in %@",
+    "запит дозволу": "permission prompt",
+    "контекст %@": "context %@",
+    "невідомо": "unknown",
+    "перевіряю…": "checking…",
+    "питання": "question",
+    "питання в чаті": "question in chat",
+    "показати або сховати панель": "show or hide the panel",
+    "помилка API": "API error",
+    "при вході в macOS": "when you log in to macOS",
+    "продовжуй": "continue",
+    "процес %@": "process %@",
+    "робота": "working",
+    "саб-агент": "subagent",
+    "саб-агент працює": "subagent running",
+    "саб-агентів працює: %@": "subagents running: %@",
+    "сигнал при зміні стану": "chime when a state changes",
+    "сторінку": "a page",
+    "хмара": "cloud",
+    "хуків немає · %@": "no hooks · %@",
+    "хуків немає, видно лише процес grok": "no hooks, only the grok process is visible",
+    "чекає на хмарну сесію": "waiting on a cloud session",
+    "щойно": "just now",
+    "і ще %@…": "and %@ more…",
+    "✓ встановлено · %@": "✓ installed · %@",
+    "✓ встановлено · без червоного стану": "✓ installed · no red state",
+]

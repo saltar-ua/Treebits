@@ -1,0 +1,15 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app and hook
+        run: swift build -c release --product Treebits && swift build -c release --product TreebitsHook
+      - name: Check scripts
+        run: bash -n install.sh && bash -n uninstall.sh

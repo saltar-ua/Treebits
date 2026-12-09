@@ -1,0 +1,13 @@
+{
+  "name": "treebits-bridge",
+  "displayName": "Treebits Bridge",
+  "description": "Міст між застосунком Treebits і сесіями Claude Code у Cursor / VS Code: відкриває потрібний термінал і відновлює сесії після обриву мережі.",
+  "publisher": "local",
+  "version": "1.0.0",
+  "license": "MIT",
+  "engines": { "vscode": "^1.70.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "categories": ["Other"],
+  "extensionKind": ["ui", "workspace"]
+}
