@@ -61,12 +61,23 @@ struct SubAgent: Identifiable, Equatable {
     var tokens: Int = 0            // розмір контексту на останньому кроці (як у Claude Code)
 }
 
-/// Фоновий процес (Bash з run_in_background), який ще працює
+/// Фоновий процес Bash: ще працює або щойно завершився
 struct BgTask: Identifiable, Equatable {
     let id: String                 // backgroundTaskId
     let title: String
     let command: String
     let startedAt: Date
+    var outputPath: String? = nil  // файл, куди Claude Code пише вивід
+    var lastLine: String? = nil    // останній непорожній рядок виводу
+    var end: BgEnd? = nil          // nil — ще працює
+}
+
+/// Чим завершився фоновий процес (з <task-notification> або виклику TaskStop)
+struct BgEnd: Equatable {
+    let status: String             // completed / failed / killed / stopped / …
+    let exitCode: Int?
+    let at: Date?
+    var ok: Bool { status == "completed" && (exitCode ?? 0) == 0 }
 }
 
 /// Який агент веде сесію. Порядок — порядок корпусів у стовпчику.
@@ -113,6 +124,8 @@ struct Session: Identifiable, Equatable {
     let subagentActivity: Date?
     var subagents: [SubAgent] = []
     var bg: [BgTask] = []          // фонові процеси головного агента
+    var awaitedBg: BgTask?         // фоновий процес поточної задачі, на який чекає агент
+    var waitingBg: Bool { awaitedBg != nil }
     var contextPct: Int = 0        // заповненість контекстного вікна, %
     var apiError: String?          // сесія зупинилась через помилку API (мережа тощо)
     var model: String?
@@ -130,8 +143,8 @@ struct Session: Identifiable, Equatable {
     var label: String { vendor == .claude ? project : "\(vendor.title) · \(project)" }
 }
 
-enum SessionGroup: String {
-    case attention, done, working, idle
+enum SessionGroup: String, CaseIterable {
+    case attention, done, working, idle      // порядок — порядок розділів у списку
     var title: String {
         switch self {
         case .attention: return L("Потребує уваги")

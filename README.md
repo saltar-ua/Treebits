@@ -41,7 +41,7 @@ When no agent is running at all, Claude's housing shows the bear asleep in its d
 
 Hooks switch the states; timers are only a safety net, and they check before acting.
 
-- 🔵 **Working**: a new prompt or a tool call. Leaves on `Stop` (🟢, or 🟡 if Claude ended with a question), on a permission prompt (🔴) or on an API error (🟠). Safety net: 5 min with no hook events, an unchanged transcript and no CPU load from the process and its commands. The session then turns grey with “Possibly stuck”.
+- 🔵 **Working**: a new prompt or a tool call. Leaves on `Stop` (🟢, or 🟡 if Claude ended with a question; but while a background task started in this task is still running, the session stays 🔵 with “Waiting on a background task”, because Claude carries on when it finishes), on a permission prompt (🔴) or on an API error (🟠). Safety net: 5 min with no hook events, an unchanged transcript and no CPU load from the process and its commands. The session then turns grey with “Possibly stuck”.
 - 🔴 **Question**: stays until you answer (a tool call or a new prompt turns it 🔵). No timer.
 - 🟡 **In chat** and 🟢 **Done**: stay until you open that session's window or tab, click its row or send a new prompt. No blind timer.
 - 🟠 **API error**: clears with the first successful reply.
@@ -58,14 +58,14 @@ Each row shows how long the current state has lasted, e.g. “Waiting on cloud �
 
 ## Sessions panel
 
-- Sessions are sorted by colour: red, yellow, green, blue, grey, newest first within a colour.
+- Sessions are split into sections, like the counters under the matrix: “Needs attention” (questions, “in chat”, API errors), “Done”, “Working”, “Idle”. Each section has a header with a coloured dot and a count, and idle sessions are dimmed. When all sessions fall into one section (for example, with a filter), there is no header. Within a section, red comes before yellow and the newest are on top.
 - **A session row:** when the state changed, the project and the session title (from `/rename`, the automatic summary or the first prompt), the state with a timer (“Working 12 min”, “Waiting 3 min”, “Done · 5 min ago”). Below them is what Claude is doing right now, and at the bottom the model, git branch, context size and output tokens.
 - **Context:** at 80% or more an orange “CONTEXT 85%” tag appears, and one notification suggests running `/compact`.
 - **Hovering a row** shows “OPEN” (go to the session's terminal) and “FOLDER” (open the project in Finder).
 - **Clicking a session** switches to its tab or window. A green or yellow session then turns grey. It also clears when you switch to its tab yourself.
 - **Right click:** mark as idle, open the folder, copy the path.
 - **Subagents** are split into “Working” (expanded) and “Done” (collapsed). A running agent shows what it's doing, its model and type. A finished one shows its duration, tokens, model and type, e.g. “2m 38s · 70.2k tokens · Sonnet 5.5 · implementer”.
-- **Background tasks** (Bash with `run_in_background`) appear under the agent that started them, or under the session. The group collapses, and a task disappears as soon as it ends.
+- **Background tasks** (Bash with `run_in_background`, or a command Claude Code moved to the background after a timeout) appear under the subagent that started them, or under the session. If a subagent has finished but its task is still running, the task moves under the session. The last line of output shows under the title; a click opens the output file in your text editor. After a task ends it shows the result for 3 min (“✓ done” or “✗ exit 1”) and then disappears. The group collapses.
 - **Network drops:** a session with an API error has a restart button, and the header has “RESTART ALL”. Restoring types “continue” + Enter into the session (“продовжуй” when the UI is in Ukrainian).
 
 ## Settings
@@ -74,10 +74,10 @@ Four tabs; the last one you opened is remembered.
 
 | Tab | What's there |
 |---|---|
-| LOOK | style (Treebits, Asgard, Cyberpunk, Matrix), theme for Treebits (light / dark / system), mode: ALWAYS ON TOP (always visible) or IMPORTANT (the housing hides behind the screen edge, leaving a thin strip in the colour of the most important state; it slides out when a session turns red, yellow or green, when you hover the strip or press ⌘ + ⇧ + K, and hides again 3 s after nothing needs you), size S / M / L, screen edge (left, right, top, bottom; you can drag the housing along the edge) |
+| LOOK | style (Treebits, Asgard, Cyberpunk, Matrix), theme for Treebits (light / dark / system), mode: ALWAYS ON TOP (always visible) or IMPORTANT (the housing hides behind the screen edge, leaving a thin strip in the colour of the most important state; it slides out when a session turns red, yellow or green, when you hover the strip or press ⌘ + ⇧ + K, and hides again 3 s after nothing needs you), size S / M / L, screen edge (left, right, top, bottom; you can drag the housing along the edge), display (the main one or any connected display; you can also drag the housing onto another display; if the chosen display is disconnected, the housing moves to the main one and comes back when it is reconnected) |
 | NOTIFICATIONS | macOS banners; a sound when a state changes (short system chimes); quiet hours — no sounds within a time range (e.g. 23:00–08:00), banners arrive silently |
 | HOOKS | for each agent: whether the hook is installed and where, install / reinstall / remove buttons, coloured dots for the states that agent can report |
-| SYSTEM | launch at login (on by default), the ⌘ + ⇧ + K hotkey, language (System, Українська, English; switches instantly), the data folder in Finder, version and a GitHub link, quit |
+| SYSTEM | launch at login (on by default), the ⌘ + ⇧ + K hotkey, language (System, Українська, English; switches instantly), Accessibility status (a green or red dot and a button that opens the right pane of System Settings), the data folder in Finder, version and a GitHub link, quit |
 
 The same state of the same session isn't announced again within 2 minutes. A state has to hold for 3 seconds, so quick flips don't chime. Red is announced immediately.
 
@@ -104,13 +104,13 @@ What `install.sh` does:
 - builds `~/Applications/Treebits.app` (macOS 13+, arm64 and x86_64) and the hook binary `~/.claude/treebits/bin/treebits-hook`. If a version under an earlier name is installed, it removes its login item and the app and carries the settings and data over to Treebits;
 - the app identifier is the `BUNDLE_ID` variable at the top of `install.sh` (default `io.github.saltar-ua.treebits`), the version comes from the `VERSION` file;
 - **adds hooks to `~/.claude/settings.json`**: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SubagentStop`. Your existing hooks stay untouched, key order and indentation are preserved, and a copy `~/.claude/settings.json.treebits-backup` is made first. Safe to run again;
-- builds the Treebits Bridge extension from `Bridge/` and installs it into Cursor / VS Code if present. With it a click opens exactly the right window and terminal, and restoring types into the right terminal without stealing focus. In windows that were already open, run “Developer: Restart Extension Host”;
+- builds the Treebits Bridge extension from `Bridge/` and installs it into Cursor / VS Code if present (the app is found by bundle id, so a renamed one or one outside `/Applications` works too; reload the editor window afterwards: Developer: Reload Window). With it a click opens exactly the right window and terminal, and restoring types into the right terminal without stealing focus. In windows that were already open, run “Developer: Restart Extension Host”;
 - launches Treebits. Restart `claude` sessions started before installation: hooks are picked up at start.
 
 Permissions:
 
 - **Automation** (Terminal / iTerm2): switching to the exact tab of a session by its tty.
-- **Accessibility** (System Settings → Privacy & Security → Accessibility → Treebits): raising the exact window of a session in other terminals and editors. Each `./install.sh` gives the app a new signature, so toggle Treebits off and on in that list again.
+- **Accessibility** (System Settings → Privacy & Security → Accessibility → Treebits): raising the exact window of a session in other terminals and editors. Each `./install.sh` gives the app a new signature, so toggle Treebits off and on in that list again. The switch stays on even when the old permission no longer applies, so check the ACCESS row in the SYSTEM tab: a red dot means it does not work.
 - **Notifications:** macOS asks on first launch.
 
 ### Troubleshooting
@@ -148,7 +148,7 @@ Hooks call `treebits-hook` (other agents with `--vendor codex|cursor|gemini`), w
 
 ## Building
 
-`./install.sh` builds a universal (arm64 + x86_64) app with `swiftc`. For development `swift build -c release` works too (targets `Treebits` and `TreebitsHook` in `Package.swift`). Sources live in `Sources/Treebits` (the app: `Store`, `Views`, `Themes`, `Sprites`, `Notify`, `System`) and `Sources/TreebitsHook` (the hook binary that also installs, removes and reports hooks: `treebits-hook install|uninstall|status [agent]`). UI strings: `Sources/Treebits/Support/Localization.swift`. The icon is drawn by `swift tools/icon/make-icon.swift`.
+`./install.sh` builds a universal (arm64 + x86_64) app with `swiftc`. For development `swift build -c release` works too (targets `Treebits` and `TreebitsHook` in `Package.swift`). `swift test` checks how Claude Code transcripts are parsed, against fixtures in `Tests/TreebitsTests/Fixtures.swift` (needs Xcode); when Claude Code changes its format, add the new variant there. Sources live in `Sources/Treebits` (the app: `Store`, `Views`, `Themes`, `Sprites`, `Notify`, `System`) and `Sources/TreebitsHook` (the hook binary that also installs, removes and reports hooks: `treebits-hook install|uninstall|status [agent]`). UI strings: `Sources/Treebits/Support/Localization.swift`. The icon is drawn by `swift tools/icon/make-icon.swift`.
 
 ## Uninstalling
 

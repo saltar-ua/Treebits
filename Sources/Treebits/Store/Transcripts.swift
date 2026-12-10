@@ -205,3 +205,19 @@ func apiErrorInTranscript(_ path: String?) -> String? {
     }
     return nil
 }
+
+/// Esc у Claude Code не викликає хук Stop — ловимо переривання з транскрипту,
+/// але лише якщо воно сталося ПІСЛЯ останньої події від хуків.
+func interruptedInTranscript(_ path: String, after updated: Date) -> Bool {
+    guard let fh = FileHandle(forReadingAtPath: path) else { return false }
+    defer { try? fh.close() }
+    let end = fh.seekToEndOfFile()
+    fh.seek(toFileOffset: end > 16_384 ? end - 16_384 : 0)
+    let text = String(decoding: fh.readDataToEndOfFile(), as: UTF8.self)
+    for line in text.split(separator: "\n").suffix(2) where line.contains("[Request interrupted by user") {
+        guard let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+              let ts = obj["timestamp"] as? String, let date = isoFormatter.date(from: ts) else { return true }
+        if date >= updated.addingTimeInterval(-1) { return true }
+    }
+    return false
+}

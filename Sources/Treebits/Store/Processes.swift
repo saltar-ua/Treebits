@@ -28,26 +28,36 @@ func isAlive(_ pid: Int32) -> Bool {
     kill(pid, 0) == 0 || errno == EPERM
 }
 
-/// Інкрементально читає транскрипт і збирає фонові задачі Bash (run_in_background).
-/// Формати Claude Code: tool_use Bash з input.run_in_background=true → tool_result з
-/// toolUseResult.backgroundTaskId; завершення — <task-notification> з <task-id> і <status>
-/// (completed/failed/killed/stopped) або виклик TaskStop/KillShell з task_id/shell_id.
+/// Інкрементально читає транскрипт і збирає фонові задачі Bash.
+/// У фон команда потрапляє двома шляхами: tool_use Bash з input.run_in_background=true або
+/// Claude Code сам переводить довгу команду у фон (після тайм-ауту, ⌃B). ID задачі — у
+/// toolUseResult.backgroundTaskId (головний агент) або лише в тексті tool_result (саб-агенти:
+/// «Command running in background with ID: X», «Command was moved to the background (ID: X)»).
+/// Завершення — <task-notification> з <task-id>, <status> (completed/failed/killed/stopped)
+/// і «exit code N» у <summary>, або виклик TaskStop/KillShell з task_id/shell_id.
 final class BgScanner {
+    private struct Launch { let cmd: String; let desc: String?; let ts: Date? }
     private struct FileState {
         var offset: UInt64 = 0
-        var launches: [String: (cmd: String, desc: String?, ts: Date?)] = [:]   // tool_use id → запуск
+        var launches: [String: Launch] = [:]       // tool_use id → останні запуски Bash
+        var order: [String] = []                   // порядок запусків, щоб тримати лише останні
         var tasks: [String: BgTask] = [:]
-        var done: Set<String> = []
+        var ends: [String: BgEnd] = [:]
     }
     private var files: [String: FileState] = [:]
-    private static let terminal: Set<String> = ["completed", "failed", "killed", "stopped", "error", "cancelled"]
+    private static let maxLaunches = 64
+    static let terminal: Set<String> = ["completed", "failed", "killed", "stopped", "error", "cancelled"]
     private static let idRe = try! NSRegularExpression(pattern: "<task-id>([A-Za-z0-9_-]+)</task-id>")
     private static let statusRe = try! NSRegularExpression(pattern: "<status>([a-z_]+)</status>")
+    private static let exitRe = try! NSRegularExpression(pattern: "exit code (-?[0-9]+)")
+    private static let startedRe = try! NSRegularExpression(pattern: "^Command running in background with ID: ([A-Za-z0-9_-]+)")
+    private static let movedRe = try! NSRegularExpression(pattern: "Command was moved to the background \\(ID: ([A-Za-z0-9_-]+)\\)")
+    private static let outputRe = try! NSRegularExpression(pattern: "Output is being written to: (/\\S+?\\.output)")
 
-    /// Повертає (усі відомі задачі файлу, завершені id)
-    func scan(_ path: String) -> (tasks: [BgTask], done: Set<String>) {
+    /// Повертає (усі відомі задачі файлу, завершені задачі)
+    func scan(_ path: String) -> (tasks: [BgTask], ends: [String: BgEnd]) {
         var st = files[path] ?? FileState()
-        guard let fh = FileHandle(forReadingAtPath: path) else { return ([], []) }
+        guard let fh = FileHandle(forReadingAtPath: path) else { return ([], [:]) }
         defer { try? fh.close() }
         let end = fh.seekToEndOfFile()
         if end < st.offset { st = FileState() }                       // файл переписано
@@ -64,51 +74,107 @@ final class BgScanner {
             }
         }
         files[path] = st
-        return (Array(st.tasks.values), st.done)
+        return (Array(st.tasks.values), st.ends)
+    }
+
+    private static func first(_ re: NSRegularExpression, _ text: String) -> String? {
+        let ns = text as NSString
+        guard let m = re.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return ns.substring(with: m.range(at: 1))
+    }
+
+    /// ID фонової задачі і файл виводу з тексту tool_result (рядок або масив блоків text)
+    static func bgIdInText(_ content: Any?) -> (id: String, output: String?)? {
+        let text: String
+        if let s = content as? String { text = s }
+        else if let arr = content as? [[String: Any]] { text = arr.compactMap { $0["text"] as? String }.joined(separator: "\n") }
+        else { return nil }
+        let ns = text as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        guard let m = startedRe.firstMatch(in: text, range: full) ?? movedRe.matches(in: text, range: full).last
+        else { return nil }
+        // файл виводу — з того самого повідомлення про фон, а не з виводу команди
+        return (ns.substring(with: m.range(at: 1)), first(outputRe, ns.substring(from: m.range.location)))
     }
 
     private static func handle(_ line: String, _ st: inout FileState) {
-        let hasLaunch = line.contains("\"run_in_background\":true")
-        let hasResult = line.contains("\"backgroundTaskId\"")
+        let hasLaunch = line.contains("\"name\":\"Bash\"")
+        let hasResult = line.contains("\"backgroundTaskId\"") || line.contains("in background with ID: ")
+            || line.contains("moved to the background (ID: ")
         let hasNote = line.contains("<task-id>")
         let hasStop = line.contains("\"TaskStop\"") || line.contains("\"KillShell\"") || line.contains("\"KillBash\"")
-        guard hasLaunch || hasResult || hasNote || hasStop else { return }
-        let ns = line as NSString
-        let full = NSRange(location: 0, length: ns.length)
+        guard hasLaunch || hasResult || hasNote || hasStop, let obj = jsonLine(line) else { return }
+        let ts = (obj["timestamp"] as? String).flatMap { isoFormatter.date(from: $0) }
 
         if hasNote {
-            let statuses = statusRe.matches(in: line, range: full).map { ns.substring(with: $0.range(at: 1)) }
-            if statuses.contains(where: { terminal.contains($0) }) {
-                for m in idRe.matches(in: line, range: full) { st.done.insert(ns.substring(with: m.range(at: 1))) }
+            // кожне <task-notification> окремо: id, статус і код виходу належать одній задачі
+            for block in line.components(separatedBy: "<task-notification>").dropFirst() {
+                guard let id = first(idRe, block), let status = first(statusRe, block),
+                      terminal.contains(status), st.ends[id] == nil else { continue }
+                st.ends[id] = BgEnd(status: status, exitCode: first(exitRe, block).flatMap { Int($0) }, at: ts)
             }
         }
-        guard hasLaunch || hasResult || hasStop, let obj = jsonLine(line) else { return }
+        guard hasLaunch || hasResult || hasStop else { return }
         let msg = obj["message"] as? [String: Any]
         let content = msg?["content"] as? [[String: Any]] ?? []
-        let ts = (obj["timestamp"] as? String).flatMap { isoFormatter.date(from: $0) }
         for b in content {
             let type = b["type"] as? String
             if type == "tool_use", let input = b["input"] as? [String: Any] {
                 let name = b["name"] as? String ?? ""
-                if (input["run_in_background"] as? Bool) == true, let id = b["id"] as? String {
-                    st.launches[id] = ((input["command"] as? String) ?? "", input["description"] as? String, ts)
+                // будь-який Bash може опинитися у фоні — пам'ятаємо останні запуски
+                if name == "Bash", let id = b["id"] as? String, st.launches[id] == nil {
+                    st.launches[id] = Launch(cmd: (input["command"] as? String) ?? "",
+                                             desc: input["description"] as? String, ts: ts)
+                    st.order.append(id)
+                    if st.order.count > maxLaunches { st.launches[st.order.removeFirst()] = nil }
                 }
                 if ["TaskStop", "KillShell", "KillBash"].contains(name),
-                   let tid = (input["task_id"] ?? input["shell_id"] ?? input["bash_id"]) as? String {
-                    st.done.insert(tid)
+                   let tid = (input["task_id"] ?? input["shell_id"] ?? input["bash_id"]) as? String,
+                   st.ends[tid] == nil {
+                    st.ends[tid] = BgEnd(status: "killed", exitCode: nil, at: ts)
                 }
             }
-            if type == "tool_result", let tuid = b["tool_use_id"] as? String,
-               let r = obj["toolUseResult"] as? [String: Any], let bid = r["backgroundTaskId"] as? String {
+            if type == "tool_result", let tuid = b["tool_use_id"] as? String {
+                let found: (id: String, output: String?)?
+                if let r = obj["toolUseResult"] as? [String: Any] {
+                    found = (r["backgroundTaskId"] as? String).map { ($0, r["backgroundOutputPath"] as? String) }
+                } else if st.launches[tuid] != nil {             // саб-агенти: toolUseResult немає
+                    found = bgIdInText(b["content"])
+                } else { found = nil }
+                guard let (bid, output) = found else { continue }
                 let l = st.launches[tuid]
                 let cmd = l?.cmd ?? ""
                 let firstLine = cmd.split(separator: "\n").first.map(String.init) ?? cmd
                 let title = (l?.desc).flatMap { $0.isEmpty ? nil : $0 } ?? firstLine
                 st.tasks[bid] = BgTask(id: bid, title: title, command: cmd,
-                                       startedAt: l?.ts ?? ts ?? Date())
+                                       startedAt: l?.ts ?? ts ?? Date(), outputPath: output)
             }
         }
     }
+}
+
+private let ansiRe = try! NSRegularExpression(pattern: "\u{1B}(\\[[0-9;?]*[ -/]*[@-~]|\\][^\u{07}\u{1B}]*(\u{07}|\u{1B}\\\\)|[@-Z\\\\-_])")
+
+/// Останній непорожній рядок виводу фонової задачі: читає лише кінець файлу,
+/// прибирає ANSI-коди, а з рядка прогресу (\r) бере останній стан.
+func lastOutputLine(_ path: String?, maxBytes: UInt64 = 8192) -> String? {
+    guard let p = path, let fh = FileHandle(forReadingAtPath: p) else { return nil }
+    defer { try? fh.close() }
+    let end = fh.seekToEndOfFile()
+    fh.seek(toFileOffset: end > maxBytes ? end - maxBytes : 0)
+    return lastLine(of: String(decoding: fh.readDataToEndOfFile(), as: UTF8.self))
+}
+
+func lastLine(of raw: String) -> String? {
+    let ns = raw as NSString
+    let text = ansiRe.stringByReplacingMatches(in: raw, range: NSRange(location: 0, length: ns.length), withTemplate: "")
+    for line in text.split(separator: "\n", omittingEmptySubsequences: true).reversed() {
+        let state = line.split(separator: "\r").reversed()
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        if let s = state { return String(s.prefix(200)) }
+    }
+    return nil
 }
 
 /// Знімок дерева процесів (ps), не частіше ніж раз на 3 с

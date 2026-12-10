@@ -8,5 +8,7 @@ let package = Package(
     targets: [
         .executableTarget(name: "Treebits", path: "Sources/Treebits"),
         .executableTarget(name: "TreebitsHook", path: "Sources/TreebitsHook"),
+        // `swift test`: розбір транскриптів Claude Code на фікстурах (потрібен Xcode, не лише Command Line Tools)
+        .testTarget(name: "TreebitsTests", dependencies: ["Treebits"], path: "Tests/TreebitsTests"),
     ]
 )

@@ -28,6 +28,28 @@ extension SettingsView {
             choiceRow(L("КРАЙ"), [(L("Л"), DockEdge.left), (L("П"), .right), (L("В"), .top), (L("Н"), .bottom)].map { item -> (String, Bool, () -> Void) in
                 (item.0, ui.edge == item.1, { ui.setEdge?(item.1); return })
             })
+            screenRow
         }
+    }
+}
+
+extension SettingsView {
+    /// Назва монітора для списку: коротка, щоб влізла в поле
+    func shortScreenName(_ name: String) -> String {
+        name.count > 15 ? String(name.prefix(14)) + "…" : name
+    }
+
+    /// Монітор, на якому стоїть корпус. Відключений вибраний показуємо з позначкою.
+    var screenRow: some View {
+        let current = ui.screens.first { $0.id == ui.screenID }
+        let value: String
+        if ui.screenID == nil { value = L("Основний") }
+        else if let c = current { value = shortScreenName(c.name) }
+        else { value = L("%@ (немає)", shortScreenName(ui.screenName ?? "?")) }
+        let items: [(String, Bool, () -> Void)] = [(L("Основний"), ui.screenID == nil, { ui.setScreen?(nil); return })]
+            + ui.screens.map { c in (shortScreenName(c.name), c.id == ui.screenID, { ui.setScreen?(c.id); return }) }
+        return dropdownRow(L("МОНІТОР"), id: "screen", value: value, items: items)
+            .help(L("Можна й перетягнути корпус на інший монітор"))
+            .zIndex(0)
     }
 }

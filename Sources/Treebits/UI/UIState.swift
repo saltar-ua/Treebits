@@ -47,6 +47,11 @@ final class UIState: ObservableObject {
     @Published var stackOrigin: CGPoint = .zero
     @Published var panelOrigin: CGPoint = .zero
     @Published var edge: DockEdge = .right
+    /// Підключені монітори і вибраний (nil — основний, з рядком меню)
+    @Published var screens: [ScreenChoice] = []
+    @Published var screenID: String?
+    /// Назва вибраного монітора, щоб показати її, поки він відключений
+    var screenName: String?
     @Published var lamp: CGFloat = 34
     @Published var collapsedSubs: Set<String> = [] { didSet { onChange?() } }
     /// Де панель відносно корпусу — рахує AppDelegate.applyFrame
@@ -139,6 +144,7 @@ final class UIState: ObservableObject {
     }
     var onLangChange: (() -> Void)?
     var setEdge: ((DockEdge) -> Void)?
+    var setScreen: ((String?) -> Void)?
     var setSize: ((CGFloat) -> Void)?
 
     /// Клік по матриці агента: розгорнути його сесії, перемкнутись на нього або згорнути

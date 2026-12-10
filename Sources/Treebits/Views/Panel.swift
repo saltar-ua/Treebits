@@ -133,8 +133,14 @@ struct ExpandedView: View {
 
                 ScrollView(.vertical, showsIndicators: list.count > Geo.maxRows) {
                     VStack(spacing: Geo.rowGap) {
-                        ForEach(list) { s in
-                            SessionBlock(session: s, store: store, ui: ui)
+                        ForEach(Geo.listItems(list)) { item in
+                            switch item {
+                            case .section(let g, let sessions):
+                                SectionHeader(group: g, sessions: sessions)
+                            case .session(let s):
+                                SessionBlock(session: s, store: store, ui: ui)
+                                    .opacity(sessionGroup(s) == .idle ? 0.62 : 1)   // неактивні — на другому плані
+                            }
                         }
                     }
                     .padding(6)
@@ -145,6 +151,35 @@ struct ExpandedView: View {
         .frame(width: size.width, height: size.height, alignment: .top)
         .background(PanelBackground())
         .modifier(PhosphorGlow())
+    }
+}
+
+/// Заголовок розділу списку: кольорова точка, назва, кількість і лінія до краю
+struct SectionHeader: View {
+    let group: SessionGroup
+    let sessions: [Session]
+
+    var color: Color {
+        switch group {
+        // як лічильник: червоний, а якщо лише «в чаті» — жовтий
+        case .attention: return sessions.contains { $0.display != .info } ? LightState.blocked.color : LightState.info.color
+        case .done: return LightState.done.color
+        case .working: return LightState.working.color
+        case .idle: return T.muted
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(up(group.title)).font(mono(10, .bold)).foregroundColor(group == .idle ? T.muted : color)
+            Text("\(sessions.count)").font(mono(10, .medium)).foregroundColor(T.muted)
+            Rectangle().fill(T.line).frame(height: 1)
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 4)
+        .padding(.top, 6)
+        .frame(height: Geo.sectionH, alignment: .center)
     }
 }
 

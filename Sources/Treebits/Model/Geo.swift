@@ -59,11 +59,15 @@ enum Geo {
 
     static func bgKey(_ owner: String) -> String { "bg:" + owner }
 
+    static let bgLineH: CGFloat = 13           // другий рядок: останній рядок виводу
+
+    static func bgRowHeight(_ t: BgTask) -> CGFloat { bgRowH + (t.lastLine == nil ? 0 : bgLineH) }
+
     static func bgHeight(_ tasks: [BgTask], collapsed: Bool) -> CGFloat {
         if tasks.isEmpty { return 0 }
         var h = bgToggleH
         if !collapsed {
-            h += CGFloat(min(tasks.count, maxBgRows)) * bgRowH
+            h += tasks.prefix(maxBgRows).reduce(0) { $0 + bgRowHeight($1) }
             if tasks.count > maxBgRows { h += moreH }
         }
         return h
@@ -100,14 +104,42 @@ enum Geo {
         return h
     }
 
+    static let sectionH: CGFloat = 24
+
+    /// Рядок списку сесій: заголовок розділу або сесія
+    enum ListItem: Identifiable {
+        case section(SessionGroup, [Session])
+        case session(Session)
+        var id: String {
+            switch self {
+            case .section(let g, _): return "section:" + g.rawValue
+            case .session(let s): return s.id
+            }
+        }
+    }
+
+    /// Сесії за розділами, як лічильники під матрицею: «Потребує уваги», «Готово», «В роботі», «Неактивні».
+    /// Заголовки — лише коли розділів більше одного (з фільтром він завжди один).
+    static func listItems(_ sessions: [Session]) -> [ListItem] {
+        let groups = SessionGroup.allCases.map { g in (g, sessions.filter { sessionGroup($0) == g }) }.filter { !$0.1.isEmpty }
+        if groups.count < 2 { return sessions.map { .session($0) } }
+        return groups.flatMap { g, list in [ListItem.section(g, list)] + list.map { .session($0) } }
+    }
+
     /// Розмір панелі сесій (без корпусу)
     static func panel(_ sessions: [Session], collapsed: Set<String>) -> CGSize {
         if sessions.isEmpty { return CGSize(width: expandedWidth, height: headerH + 1 + emptyH) }
-        // висота — як у перших maxRows рядків; решта гортається
-        let shown = sessions.prefix(maxRows)
-        let blocks = shown.reduce(CGFloat(0)) { $0 + blockHeight($1, collapsed: collapsed) }
-        let h = headerH + 1 + colHeaderH + 12 + blocks + CGFloat(shown.count - 1) * rowGap
-        return CGSize(width: expandedWidth, height: h)
+        // висота — як у перших maxRows сесій (з заголовками розділів перед ними); решта гортається
+        var h = headerH + 1 + colHeaderH + 12, n = 0, rows = 0
+        for item in listItems(sessions) {
+            if case .session = item, rows == maxRows { break }
+            switch item {
+            case .section: h += sectionH
+            case .session(let s): h += blockHeight(s, collapsed: collapsed); rows += 1
+            }
+            n += 1
+        }
+        return CGSize(width: expandedWidth, height: h + CGFloat(n - 1) * rowGap)
     }
 
     static func panelSize(_ sessions: [Session], collapsed: Set<String>, settings: Bool) -> CGSize {
