@@ -295,30 +295,57 @@ final class Store: ObservableObject {
         onChange?()
     }
 
-    /// Фонові процеси головного агента і саб-агентів: показуємо лише ті, що ще працюють
+    /// Фонові процеси головного агента і саб-агентів: живі й щойно завершені (з результатом).
+    /// Процес саб-агента може пережити його самого: тоді задача переходить під сесію,
+    /// бо рядок завершеного саб-агента згорнутий у «Готово» або вже прибраний зі списку.
     private func attachBackground(_ s: inout Session, now: Date) {
         var lists: [(owner: Int, tasks: [BgTask])] = []                  // -1 — головний агент
-        var done = Set<String>()
-        if let t = s.transcriptPath {
-            let r = bgScanner.scan(t); lists.append((-1, r.tasks)); done.formUnion(r.done)
+        var ends: [String: BgEnd] = [:]
+        func add(_ path: String, _ owner: Int) {
+            let r = bgScanner.scan(path)
+            lists.append((owner, r.tasks))
+            ends.merge(r.ends) { old, _ in old }
         }
+        if let t = s.transcriptPath { add(t, -1) }
+        var scanned = Set<String>()
         for (i, a) in s.subagents.enumerated() where a.id.hasSuffix(".jsonl") {
-            let r = bgScanner.scan(a.id); lists.append((i, r.tasks)); done.formUnion(r.done)
+            scanned.insert((a.id as NSString).lastPathComponent)
+            add(a.id, a.running ? i : -1)
+        }
+        // саб-агенти, яких уже немає у списку (завершились давно), але їхні процеси могли лишитися
+        if let t = s.transcriptPath, t.hasSuffix(".jsonl") {
+            let dir = URL(fileURLWithPath: String(t.dropLast(6))).appendingPathComponent("subagents")
+            let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            for url in items where url.pathExtension == "jsonl" && !scanned.contains(url.lastPathComponent) {
+                let m = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                guard now.timeIntervalSince(m) < 6 * 3600 else { continue }
+                add(url.path, -1)
+            }
         }
         guard lists.contains(where: { !$0.tasks.isEmpty }) else { return }
         let alive = s.pid > 0 ? procs.descendants(of: s.pid) : nil
         func running(_ t: BgTask) -> Bool {
-            if done.contains(t.id) { return false }
             if let alive = alive {
                 let key = String(ProcTable.norm(t.command).prefix(80))
                 return !key.isEmpty && alive.contains { $0.contains(key) }
             }
             return now.timeIntervalSince(t.startedAt) < 6 * 3600
         }
-        for (owner, tasks) in lists {
-            let live = tasks.filter(running).sorted { $0.startedAt < $1.startedAt }
-            if owner < 0 { s.bg = live } else { s.subagents[owner].bg = live }
+        func show(_ tasks: [BgTask]) -> [BgTask] {
+            Background.visible(tasks, ends: ends, now: now, alive: running).map { t in
+                var t = t
+                t.lastLine = lastOutputLine(t.outputPath)
+                return t
+            }
         }
+        var own: [BgTask] = []
+        for (owner, tasks) in lists {
+            if owner < 0 { own += tasks } else { s.subagents[owner].bg = show(tasks) }
+        }
+        var seen = Set<String>()
+        s.bg = show(own.filter { seen.insert($0.id).inserted })
+        s.awaitedBg = Background.awaited(s.bg + s.subagents.flatMap { $0.bg },
+                                         taskStartedAt: s.taskStartedAt, now: now)
     }
 
     private func displayState(_ s: Session, now: Date) -> LightState {
@@ -338,9 +365,10 @@ final class Store: ObservableObject {
     private func baseDisplay(_ s: Session, now: Date) -> LightState {
         if s.state == .blocked { return .blocked }
         if s.apiError != nil { return .idle }                     // обрив мережі / помилка API — сірий
-        // Саб-агенти ще працюють (у т.ч. фонові) — синій, навіть якщо головний агент уже зупинився
+        // Саб-агенти чи фонові процеси поточної задачі ще працюють — синій, навіть якщо головний
+        // агент уже зупинився: коли процес завершиться, Claude отримає результат і продовжить
         let subRecent = (s.subagentActivity.map { now.timeIntervalSince($0) < 90 } ?? false)
-            || s.subagents.contains { $0.running }
+            || s.subagents.contains { $0.running } || s.waitingBg
         let lastSign = max(s.updatedAt, s.subagentActivity ?? .distantPast)
         let pendingAlive = s.pending > 0 && now.timeIntervalSince(lastSign) < 15 * 60
         if s.state != .info && (subRecent || (s.state == .working && pendingAlive)) { return .working }
@@ -354,28 +382,12 @@ final class Store: ObservableObject {
             stalled.insert(s.id)
             return .idle
         }
-        if s.vendor == .claude, s.state == .working, let t = s.transcriptPath, wasInterrupted(t, after: s.updatedAt) { return .idle }
+        if s.vendor == .claude, s.state == .working, let t = s.transcriptPath, interruptedInTranscript(t, after: s.updatedAt) { return .idle }
         // інші агенти не завжди повідомляють про переривання: довго без подій — неактивна
         if s.vendor != .claude, !s.id.contains("-proc-"), s.state == .working, now.timeIntervalSince(s.updatedAt) > 30 * 60 { return .idle }
         // «Готово» і «В чаті» тримаються, доки ти не відкриєш сесію чи не клікнеш по рядку
         // (або доки не прийде новий промпт). Сліпого таймера більше немає.
         return s.state
-    }
-
-    /// Esc у Claude Code не викликає хук Stop — ловимо переривання з транскрипту,
-    /// але лише якщо воно сталося ПІСЛЯ останньої події від хуків.
-    private func wasInterrupted(_ path: String, after updated: Date) -> Bool {
-        guard let fh = FileHandle(forReadingAtPath: path) else { return false }
-        defer { try? fh.close() }
-        let end = fh.seekToEndOfFile()
-        fh.seek(toFileOffset: end > 16_384 ? end - 16_384 : 0)
-        let text = String(decoding: fh.readDataToEndOfFile(), as: UTF8.self)
-        for line in text.split(separator: "\n").suffix(2) where line.contains("[Request interrupted by user") {
-            guard let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
-                  let ts = obj["timestamp"] as? String, let date = isoFormatter.date(from: ts) else { return true }
-            if date >= updated.addingTimeInterval(-1) { return true }
-        }
-        return false
     }
 
     private var prevFocused: Set<String> = []

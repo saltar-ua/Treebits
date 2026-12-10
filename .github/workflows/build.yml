@@ -11,5 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build app and hook
         run: swift build -c release --product Treebits && swift build -c release --product TreebitsHook
+      - name: Test transcript parsing
+        run: swift test
       - name: Check scripts
         run: bash -n install.sh && bash -n uninstall.sh

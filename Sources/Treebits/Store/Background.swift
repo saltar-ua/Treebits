@@ -1,0 +1,32 @@
+// Treebits — Background: які фонові процеси показувати і чи агент на них чекає
+
+import Foundation
+
+enum Background {
+    /// Скільки показувати задачу після завершення, з результатом
+    static let keepFinished: TimeInterval = 3 * 60
+    /// Довше агент на фонову задачу не чекає: це радше сервер чи watcher, ніж тести
+    static let maxWait: TimeInterval = 2 * 3600
+
+    /// Живі задачі (за `alive`) і щойно завершені (з результатом), від найстаріших
+    static func visible(_ tasks: [BgTask], ends: [String: BgEnd], now: Date,
+                        alive: (BgTask) -> Bool) -> [BgTask] {
+        tasks.compactMap { t -> BgTask? in
+            var t = t
+            if let e = ends[t.id] {
+                guard let at = e.at, now.timeIntervalSince(at) < keepFinished else { return nil }
+                t.end = e
+                return t
+            }
+            return alive(t) ? t : nil
+        }
+        .sorted { $0.startedAt < $1.startedAt }
+    }
+
+    /// Агент чекає на свої фонові задачі: є жива, запущена в поточній задачі й не надто давня.
+    /// Сервер, запущений кілька задач тому, сесію синьою не тримає.
+    static func awaited(_ tasks: [BgTask], taskStartedAt: Date?, now: Date) -> BgTask? {
+        let since = (taskStartedAt ?? .distantPast).addingTimeInterval(-5)
+        return tasks.first { $0.end == nil && $0.startedAt >= since && now.timeIntervalSince($0.startedAt) < maxWait }
+    }
+}

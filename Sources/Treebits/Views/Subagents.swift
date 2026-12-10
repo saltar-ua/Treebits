@@ -2,6 +2,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import Darwin
 import UserNotifications
 import AVFoundation
@@ -38,29 +39,7 @@ struct BgGroup: View {
                 }
                 if !collapsed {
                     ForEach(Array(tasks.prefix(Geo.maxBgRows))) { t in
-                        HStack(spacing: 6) {
-                            Text(">_")
-                                .font(mono(9, .bold))
-                                .foregroundColor(T.amber.opacity(0.8))
-                                .frame(width: 16, alignment: .leading)
-                            Text(t.title.replacingOccurrences(of: "\n", with: " "))
-                                .font(mono(10))
-                                .foregroundColor(T.ink.opacity(0.7))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .help(t.command)
-                            Spacer(minLength: 4)
-                            TimelineView(.periodic(from: .now, by: 20)) { _ in
-                                Text(formatDuration(Date().timeIntervalSince(t.startedAt)))
-                                    .font(mono(10))
-                                    .foregroundColor(LightState.working.color)
-                                    .lineLimit(1)
-                                    .fixedSize()
-                            }
-                        }
-                        .padding(.leading, indent + 16)
-                        .padding(.trailing, 8)
-                        .frame(height: Geo.bgRowH)
+                        BgRow(task: t, indent: indent)
                     }
                     if tasks.count > Geo.maxBgRows {
                         Text(L("і ще %@…", "\(tasks.count - Geo.maxBgRows)"))
@@ -72,6 +51,87 @@ struct BgGroup: View {
                 }
             }
         }
+    }
+}
+
+/// Рядок фонового процесу: назва, час роботи або результат, останній рядок виводу.
+/// Клік відкриває файл виводу в текстовому редакторі за замовчуванням.
+struct BgRow: View {
+    let task: BgTask
+    let indent: CGFloat
+    @State private var hover = false
+
+    var mark: (String, Color) {
+        guard let e = task.end else { return (">_", T.amber.opacity(0.8)) }
+        return e.ok ? ("✓", LightState.done.color) : ("✗", LightState.blocked.color)
+    }
+
+    /// «exit 1 · 2 хв тому», «зупинено · щойно»
+    func result(_ e: BgEnd) -> String {
+        let what: String
+        if let c = e.exitCode, !(e.ok && c == 0) { what = "exit \(c)" }
+        else if e.ok { what = L("готово") }
+        else if e.status == "killed" || e.status == "stopped" { what = L("зупинено") }
+        else { what = L("помилка") }
+        return what + " · " + formatAgo(e.at ?? Date())
+    }
+
+    var help: String {
+        [task.command, task.outputPath].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(mark.0)
+                    .font(mono(9, .bold))
+                    .foregroundColor(mark.1)
+                    .frame(width: 16, alignment: .leading)
+                Text(task.title.replacingOccurrences(of: "\n", with: " "))
+                    .font(mono(10))
+                    .foregroundColor(T.ink.opacity(task.end == nil ? 0.7 : 0.45))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                TimelineView(.periodic(from: .now, by: 20)) { _ in
+                    Text(task.end.map(result) ?? formatDuration(Date().timeIntervalSince(task.startedAt)))
+                        .font(mono(10))
+                        .foregroundColor(task.end == nil ? LightState.working.color : mark.1.opacity(0.85))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .frame(height: Geo.bgRowH)
+            if let line = task.lastLine {
+                Text(line)
+                    .font(mono(9.5))
+                    .foregroundColor(T.ink.opacity(0.4))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .padding(.leading, 22)
+                    .frame(height: Geo.bgLineH, alignment: .top)
+            }
+        }
+        .padding(.leading, indent + 16)
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: Geo.bgRowHeight(task))
+        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(T.ink.opacity(hover && task.outputPath != nil ? 0.06 : 0)))
+        .contentShape(Rectangle())
+        .help(help)
+        .onHover { hover = $0 }
+        .onTapGesture { openOutput(task.outputPath) }
+    }
+}
+
+/// Відкриває файл виводу фонового процесу в редакторі звичайного тексту за замовчуванням
+func openOutput(_ path: String?) {
+    guard let p = path, FileManager.default.fileExists(atPath: p) else { return }
+    let url = URL(fileURLWithPath: p)
+    if let app = NSWorkspace.shared.urlForApplication(toOpen: .plainText) {
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    } else {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 }
 

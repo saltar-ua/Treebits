@@ -204,6 +204,10 @@ struct SessionRow: View {
         case .info:
             return session.question ?? L("Відповів у чаті")
         case .working:
+            // агент уже зупинився і чекає результату фонового процесу
+            if let t = session.awaitedBg, session.state != .working {
+                return L("Чекає фоновий процес: %@", t.title.replacingOccurrences(of: "\n", with: " "))
+            }
             let now = session.currentTodo ?? session.activity
             var agents: String?
             let running = max(session.subagents.filter { $0.running }.count, session.pending)

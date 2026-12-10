@@ -34,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let d = UserDefaults.standard
         ui.edge = DockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .right
+        ui.screenID = d.string(forKey: "screen")
+        ui.screenName = d.string(forKey: "screenName")
+        ui.screens = Screens.choices
+        ui.setScreen = { [weak self] id in self?.applyScreen(id) }
         if d.object(forKey: "along") != nil { along = CGFloat(d.double(forKey: "along")) }
         if d.object(forKey: "lamp") != nil { Geo.lamp = CGFloat(d.double(forKey: "lamp")) }
         ui.lamp = Geo.lamp
@@ -92,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.dragStartAlong = self.along
         }
         mover.onMove = { [weak self] dx, dy in self?.drag(dx: dx, dy: dy) }
-        mover.onEnd = { [weak self] in self?.savePosition() }
+        mover.onEnd = { [weak self] in self?.endDrag() }
 
         ui.onChange = { [weak self] in self?.applyFrame() }
         store.onChange = { [weak self] in
@@ -128,17 +132,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         makeMenu(withQuit: false)
     }
 
-    @objc func screensChanged() { applyFrame() }
+    /// Монітор підключили, відключили чи змінили роздільність: оновлюємо список і місце корпусу.
+    /// Якщо вибраний монітор відключено — корпус на основному, доки той не повернеться.
+    @objc func screensChanged() {
+        ui.screens = Screens.choices
+        rebuildMenus()
+        applyFrame()
+    }
 
     // MARK: позиція
 
-    /// Екран, біля краю якого стоїть корпус (поки він схований за край, вікно формально на іншому екрані чи ніде)
-    var homeScreen: NSScreen?
+    /// Монітор, біля краю якого стоїть корпус: вибраний, а якщо його відключено — основний.
+    /// Не залежить від того, де зараз вікно: поки корпус схований за край, воно формально поза екраном.
+    var targetScreen: NSScreen? {
+        Screens.screen(id: ui.screenID) ?? NSScreen.screens.first ?? NSScreen.main
+    }
     var visibleFrame: NSRect {
-        // екран, на якому зараз вікно; якщо його відключили — головний
-        var screen = panel?.screen
-        if let ah = autoHide, ah.hidden || ah.animating, let h = homeScreen, NSScreen.screens.contains(h) { screen = h }
-        return (screen ?? NSScreen.screens.first ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        targetScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
     }
 
     func clampAlong(_ a: CGFloat) -> CGFloat {
@@ -159,6 +169,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func savePosition() {
         UserDefaults.standard.set(Double(along), forKey: "along")
+    }
+
+    /// Корпус відпустили над іншим монітором — переносимо туди, на той самий край, на висоту курсора
+    func endDrag() {
+        if let s = Screens.underMouse, let id = Screens.id(s), id != targetScreen.flatMap(Screens.id) {
+            let p = NSEvent.mouseLocation, vis = s.visibleFrame
+            along = ui.edge.vertical ? (p.y - vis.minY) / max(vis.height, 1) : (p.x - vis.minX) / max(vis.width, 1)
+            applyScreen(id)
+        }
+        savePosition()
+    }
+
+    /// nil — основний монітор (з рядком меню)
+    func applyScreen(_ id: String?) {
+        let d = UserDefaults.standard
+        ui.screenID = id
+        ui.screenName = Screens.screen(id: id)?.localizedName
+        d.set(id, forKey: "screen")
+        d.set(ui.screenName, forKey: "screenName")
+        along = clampAlong(along)
+        savePosition()
+        rebuildMenus()
+        applyFrame()
+    }
+
+    func rebuildMenus() {
+        setupMainMenu()
+        statusItem?.menu = makeMenu(withQuit: true)
     }
 
     func applyFrame() {
@@ -224,7 +262,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         targetFrame = frame
         autoHide?.placeStrip(stack: stack.integral)
         if let ah = autoHide, ah.hidden || ah.animating { return }
-        homeScreen = panel.screen ?? homeScreen
         if frame != panel.frame {
             panel.setFrame(frame, display: true)
             panel.invalidateShadow()
@@ -268,6 +305,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         edgeItem.submenu = sub
         menu.addItem(edgeItem)
 
+        // вибір монітора — лише коли є з чого вибирати (або вибраний зараз відключений)
+        if ui.screens.count > 1 || ui.screenID != nil {
+            let screenItem = NSMenuItem(title: L("Монітор"), action: nil, keyEquivalent: "")
+            let screens = NSMenu()
+            let main = NSMenuItem(title: L("Основний (з рядком меню)"), action: #selector(setScreen(_:)), keyEquivalent: "")
+            main.target = self
+            main.state = ui.screenID == nil ? .on : .off
+            screens.addItem(main)
+            screens.addItem(.separator())
+            for c in ui.screens {
+                let it = NSMenuItem(title: c.name, action: #selector(setScreen(_:)), keyEquivalent: "")
+                it.target = self
+                it.representedObject = c.id
+                it.state = c.id == ui.screenID ? .on : .off
+                screens.addItem(it)
+            }
+            screenItem.submenu = screens
+            menu.addItem(screenItem)
+        }
+
         let sizeItem = NSMenuItem(title: L("Розмір віджета"), action: nil, keyEquivalent: "")
         let sizes = NSMenu()
         for (title, value) in [(L("Малий"), 24.0), (L("Середній"), 34.0), (L("Великий"), 46.0)] {
@@ -304,6 +361,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func setEdge(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let e = DockEdge(rawValue: raw) else { return }
         applyEdge(e)
+    }
+
+    @objc func setScreen(_ sender: NSMenuItem) {
+        applyScreen(sender.representedObject as? String)
     }
 
     func applyEdge(_ e: DockEdge) {
