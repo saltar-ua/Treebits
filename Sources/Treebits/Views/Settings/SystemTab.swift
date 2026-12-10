@@ -43,6 +43,7 @@ extension SettingsView {
             dropdownRow(L("МОВА"), id: "lang", value: SettingsView.langName(ui.lang),
                         items: ["system", "uk", "en"].map { c in (SettingsView.langName(c), ui.lang == c, { ui.lang = c }) })
                 .zIndex(1)
+            accessRow
             infoRow(L("ДАНІ"), hint: "~/.claude/treebits") {
                 smallButton(L("Відкрити у Finder"), color: T.amber) {
                     NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/treebits"))
@@ -65,6 +66,30 @@ extension SettingsView {
                 .buttonStyle(.plain)
                 Spacer()
             }
+        }
+    }
+
+    /// Accessibility: без нього «OPEN» не піднімає потрібне вікно редактора чи термінала.
+    /// Після кожного ./install.sh підпис застосунку новий, і старий дозвіл перестає діяти,
+    /// хоча перемикач у System Settings лишається увімкненим, тож стан перевіряємо самі.
+    var accessRow: some View {
+        TimelineView(.periodic(from: .now, by: 2)) { _ in
+            let on = AXIsProcessTrusted()
+            infoRow(L("ДОСТУП"), hint: on ? L("Accessibility увімкнено") : L("вимкни й увімкни Treebits у списку")) {
+                HStack(spacing: 8) {
+                    Circle().fill(on ? LightState.done.color : LightState.blocked.color).frame(width: 7, height: 7)
+                    if !on {
+                        smallButton(L("Налаштування"), color: T.amber) {
+                            let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                            _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)   // додає Treebits у список
+                            if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                                NSWorkspace.shared.open(u)
+                            }
+                        }
+                    }
+                }
+            }
+            .help(L("Потрібен, щоб «OPEN» піднімав саме вікно сесії в Cursor, VS Code та інших застосунках"))
         }
     }
 

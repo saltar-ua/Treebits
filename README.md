@@ -77,7 +77,7 @@ Four tabs; the last one you opened is remembered.
 | LOOK | style (Treebits, Asgard, Cyberpunk, Matrix), theme for Treebits (light / dark / system), mode: ALWAYS ON TOP (always visible) or IMPORTANT (the housing hides behind the screen edge, leaving a thin strip in the colour of the most important state; it slides out when a session turns red, yellow or green, when you hover the strip or press ⌘ + ⇧ + K, and hides again 3 s after nothing needs you), size S / M / L, screen edge (left, right, top, bottom; you can drag the housing along the edge), display (the main one or any connected display; you can also drag the housing onto another display; if the chosen display is disconnected, the housing moves to the main one and comes back when it is reconnected) |
 | NOTIFICATIONS | macOS banners; a sound when a state changes (short system chimes); quiet hours — no sounds within a time range (e.g. 23:00–08:00), banners arrive silently |
 | HOOKS | for each agent: whether the hook is installed and where, install / reinstall / remove buttons, coloured dots for the states that agent can report |
-| SYSTEM | launch at login (on by default), the ⌘ + ⇧ + K hotkey, language (System, Українська, English; switches instantly), the data folder in Finder, version and a GitHub link, quit |
+| SYSTEM | launch at login (on by default), the ⌘ + ⇧ + K hotkey, language (System, Українська, English; switches instantly), Accessibility status (a green or red dot and a button that opens the right pane of System Settings), the data folder in Finder, version and a GitHub link, quit |
 
 The same state of the same session isn't announced again within 2 minutes. A state has to hold for 3 seconds, so quick flips don't chime. Red is announced immediately.
 
@@ -104,13 +104,13 @@ What `install.sh` does:
 - builds `~/Applications/Treebits.app` (macOS 13+, arm64 and x86_64) and the hook binary `~/.claude/treebits/bin/treebits-hook`. If a version under an earlier name is installed, it removes its login item and the app and carries the settings and data over to Treebits;
 - the app identifier is the `BUNDLE_ID` variable at the top of `install.sh` (default `io.github.saltar-ua.treebits`), the version comes from the `VERSION` file;
 - **adds hooks to `~/.claude/settings.json`**: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SubagentStop`. Your existing hooks stay untouched, key order and indentation are preserved, and a copy `~/.claude/settings.json.treebits-backup` is made first. Safe to run again;
-- builds the Treebits Bridge extension from `Bridge/` and installs it into Cursor / VS Code if present. With it a click opens exactly the right window and terminal, and restoring types into the right terminal without stealing focus. In windows that were already open, run “Developer: Restart Extension Host”;
+- builds the Treebits Bridge extension from `Bridge/` and installs it into Cursor / VS Code if present (the app is found by bundle id, so a renamed one or one outside `/Applications` works too; reload the editor window afterwards: Developer: Reload Window). With it a click opens exactly the right window and terminal, and restoring types into the right terminal without stealing focus. In windows that were already open, run “Developer: Restart Extension Host”;
 - launches Treebits. Restart `claude` sessions started before installation: hooks are picked up at start.
 
 Permissions:
 
 - **Automation** (Terminal / iTerm2): switching to the exact tab of a session by its tty.
-- **Accessibility** (System Settings → Privacy & Security → Accessibility → Treebits): raising the exact window of a session in other terminals and editors. Each `./install.sh` gives the app a new signature, so toggle Treebits off and on in that list again.
+- **Accessibility** (System Settings → Privacy & Security → Accessibility → Treebits): raising the exact window of a session in other terminals and editors. Each `./install.sh` gives the app a new signature, so toggle Treebits off and on in that list again. The switch stays on even when the old permission no longer applies, so check the ACCESS row in the SYSTEM tab: a red dot means it does not work.
 - **Notifications:** macOS asks on first launch.
 
 ### Troubleshooting

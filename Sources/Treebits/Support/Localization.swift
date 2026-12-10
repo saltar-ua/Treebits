@@ -38,7 +38,7 @@ func L(_ key: String, _ args: String...) -> String {
     return s
 }
 
-private let english: [String: String] = [
+let english: [String: String] = [
     " тому": " ago",
     "! хуки є, але Codex запускає їх лише після /hooks → довірити": "! hooks installed, but Codex runs them only after /hooks → trust",
     "%@ · %@: %@. Клікни, щоб показати лише їх": "%@ · %@: %@. Click to show only these",
@@ -104,6 +104,10 @@ private let english: [String: String] = [
     "Зроблено: %@": "Done: %@",
     "КРАЙ": "EDGE",
     "МОНІТОР": "DISPLAY",
+    "ДОСТУП": "ACCESS",
+    "Accessibility увімкнено": "Accessibility is on",
+    "вимкни й увімкни Treebits у списку": "turn Treebits off and on in the list",
+    "Потрібен, щоб «OPEN» піднімав саме вікно сесії в Cursor, VS Code та інших застосунках": "Needed for OPEN to raise the session's own window in Cursor, VS Code and other apps",
     "Основний": "Main",
     "%@ (немає)": "%@ (gone)",
     "Можна й перетягнути корпус на інший монітор": "You can also drag the housing to another display",

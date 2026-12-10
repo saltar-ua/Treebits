@@ -6,13 +6,24 @@ BASE="$HOME/.claude/treebits"
 HOOK="$BASE/bin/treebits-hook"
 
 [ -x "$HOOK" ] && "$HOOK" uninstall
-for CLI in \
-  "/Applications/Cursor.app/Contents/Resources/app/bin/cursor" \
-  "$HOME/Applications/Cursor.app/Contents/Resources/app/bin/cursor" \
-  "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
-  "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"; do
-  [ -x "$CLI" ] && "$CLI" --uninstall-extension local.treebits-bridge >/dev/null 2>&1
-done
+# CLI редакторів (Cursor, VS Code, Insiders, VSCodium, Windsurf). Застосунок шукаємо за bundle id через Spotlight:
+# він може лежати будь-де й називатися інакше (Cursor буває перейменований). Відомі шляхи — на випадок вимкненого Spotlight.
+editor_clis() {
+  local apps=() a b cli
+  for b in com.todesktop.230313mzl4w4u92 com.microsoft.VSCode com.microsoft.VSCodeInsiders com.vscodium com.exafunction.windsurf; do
+    while IFS= read -r a; do [ -n "$a" ] && apps+=("$a"); done < <(mdfind "kMDItemCFBundleIdentifier == '$b'" 2>/dev/null)
+  done
+  apps+=("/Applications/Cursor.app" "$HOME/Applications/Cursor.app"
+         "/Applications/Visual Studio Code.app" "$HOME/Applications/Visual Studio Code.app")
+  for a in "${apps[@]}"; do
+    for cli in cursor code-insiders code codium windsurf; do
+      if [ -x "$a/Contents/Resources/app/bin/$cli" ]; then echo "$a/Contents/Resources/app/bin/$cli"; break; fi
+    done
+  done | awk '!seen[$0]++'
+}
+while IFS= read -r CLI; do
+  "$CLI" --uninstall-extension local.treebits-bridge >/dev/null 2>&1
+done < <(editor_clis)
 
 pkill -x Treebits 2>/dev/null
 # автозапуск (SMAppService) знімає сам застосунок

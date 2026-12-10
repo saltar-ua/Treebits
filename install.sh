@@ -109,19 +109,31 @@ mkdir -p build/vsix/extension
 cp Bridge/package.json Bridge/extension.js build/vsix/extension/
 cp "Bridge/vsix/[Content_Types].xml" Bridge/vsix/extension.vsixmanifest build/vsix/
 (cd build/vsix && zip -q -X -r "../treebits-bridge.vsix" "[Content_Types].xml" extension.vsixmanifest extension)
-for CLI in \
-  "/Applications/Cursor.app/Contents/Resources/app/bin/cursor" \
-  "$HOME/Applications/Cursor.app/Contents/Resources/app/bin/cursor" \
-  "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
-  "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"; do
-  if [ -x "$CLI" ]; then
-    if "$CLI" --install-extension "$VSIX" --force >/dev/null 2>&1; then
-      echo "   ✓ $(echo "$CLI" | sed -E 's#.*/([^/]+)\.app/.*#\1#')"
-    else
-      echo "   ✗ не вдалося: $CLI"
-    fi
+# CLI редакторів (Cursor, VS Code, Insiders, VSCodium, Windsurf). Застосунок шукаємо за bundle id через Spotlight:
+# він може лежати будь-де й називатися інакше (Cursor буває перейменований). Відомі шляхи — на випадок вимкненого Spotlight.
+editor_clis() {
+  local apps=() a b cli
+  for b in com.todesktop.230313mzl4w4u92 com.microsoft.VSCode com.microsoft.VSCodeInsiders com.vscodium com.exafunction.windsurf; do
+    while IFS= read -r a; do [ -n "$a" ] && apps+=("$a"); done < <(mdfind "kMDItemCFBundleIdentifier == '$b'" 2>/dev/null)
+  done
+  apps+=("/Applications/Cursor.app" "$HOME/Applications/Cursor.app"
+         "/Applications/Visual Studio Code.app" "$HOME/Applications/Visual Studio Code.app")
+  for a in "${apps[@]}"; do
+    for cli in cursor code-insiders code codium windsurf; do
+      if [ -x "$a/Contents/Resources/app/bin/$cli" ]; then echo "$a/Contents/Resources/app/bin/$cli"; break; fi
+    done
+  done | awk '!seen[$0]++'
+}
+FOUND=0
+while IFS= read -r CLI; do
+  FOUND=1
+  if "$CLI" --install-extension "$VSIX" --force >/dev/null 2>&1; then
+    echo "   ✓ $(echo "$CLI" | sed -E 's#.*/([^/]+)\.app/.*#\1#') (перезавантаж його вікна: Developer: Reload Window)"
+  else
+    echo "   ✗ не вдалося: $CLI"
   fi
-done
+done < <(editor_clis)
+[ "$FOUND" = 1 ] || echo "   — Cursor / VS Code не знайдено; без мосту «OPEN» лише піднімає вікно редактора"
 
 touch "$APP"
 open "$APP"
