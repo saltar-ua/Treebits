@@ -7,6 +7,9 @@ enum Background {
     static let keepFinished: TimeInterval = 3 * 60
     /// Довше агент на фонову задачу не чекає: це радше сервер чи watcher, ніж тести
     static let maxWait: TimeInterval = 2 * 3600
+    /// Процес із попередньої задачі (агента перебили побічним питанням, а перевірки ще йдуть)
+    /// тримає сесію стільки; старший — радше дев-сервер, запущений кілька задач тому
+    static let earlierWait: TimeInterval = 30 * 60
 
     /// Живі задачі (за `alive`) і щойно завершені (з результатом), від найстаріших
     static func visible(_ tasks: [BgTask], ends: [String: BgEnd], now: Date,
@@ -36,10 +39,15 @@ enum Background {
         }
     }
 
-    /// Агент чекає на свої фонові задачі: є жива, запущена в поточній задачі й не надто давня.
-    /// Сервер, запущений кілька задач тому, сесію синьою не тримає.
+    /// Агент чекає на свої фонові задачі: є жива й не надто давня. Запущена в поточній задачі тримає
+    /// сесію до `maxWait`, у попередній — до `earlierWait` (коли процес завершиться, Claude отримає
+    /// сповіщення й продовжить, хоч між тим ти й спитав щось інше). Сервер, запущений давно, не тримає.
     static func awaited(_ tasks: [BgTask], taskStartedAt: Date?, now: Date) -> BgTask? {
         let since = (taskStartedAt ?? .distantPast).addingTimeInterval(-5)
-        return tasks.first { $0.end == nil && $0.startedAt >= since && now.timeIntervalSince($0.startedAt) < maxWait }
+        return tasks.first { t in
+            guard t.end == nil else { return false }
+            let age = now.timeIntervalSince(t.startedAt)
+            return age < (t.startedAt >= since ? maxWait : earlierWait)
+        }
     }
 }
