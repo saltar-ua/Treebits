@@ -1,5 +1,7 @@
 # Treebits
 
+[![Version](https://img.shields.io/badge/version-0.2.1-blue)](CHANGELOG.md) [![Swift](https://img.shields.io/badge/Swift-5.7-F05138?logo=swift&logoColor=white)](Package.swift) [![macOS](https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple)](#installation)
+
 **English** · [Українська](README.uk.md)
 
 **A tiny always-on-top macOS widget that shows what your coding agents are doing.**
@@ -19,7 +21,7 @@ Nothing leaves your Mac: Treebits only reads local hook events and Claude Code t
 
 ## Housing and character
 
-Each agent has its own housing, stacked in the order Claude, Codex, Cursor, Gemini, Grok. Claude's housing is always visible; the others appear only while that agent has sessions. Below the stack sits one shared, thin “Settings” strip: it belongs to no agent. Housings never change size, and panels open beside the stack, their top edge level with the top of the housing you clicked, and grow downwards (they move up only when the screen runs out).
+Each agent has its own housing, stacked in the order Claude, Codex, Cursor, Gemini, Grok. Claude's housing is always visible; the others appear only while that agent has sessions. Above the stack sits a shared header, “Treebits” with the settings gear opposite the name: it belongs to no agent, and you can drag the window by it. Housings never change size, and panels open beside the stack, their top edge level with the top of the housing you clicked (Settings: with the top of the stack, the header), and grow downwards (they move up only when the screen runs out).
 
 Characters: a bear for Claude, a ghost with a wavy hem for Codex, an owl for Cursor and Grok, a jellyfish for Gemini. Moods and their animations are the same for everyone.
 
@@ -52,8 +54,8 @@ Each row shows how long the current state has lasted, e.g. “Waiting on cloud �
 
 - **Four counters under the matrix** (for this agent's sessions only): “Needs attention” (questions, “in chat”, API errors; red, or yellow if it's only “in chat”), “Done”, “Working”, “Idle”. Zeros are dimmed. Paused sessions count as grey. **Clicking a counter** opens the panel on that tab (the grey one opens “Paused” when nothing is idle); clicking it again collapses the panel.
 - **Two chips under the counters:** ⑂ subagents working and >_ background tasks running (dimmed at zero). A click opens the “Working” tab.
-- **The Settings strip** under the stack opens Settings. The app version is in its tooltip, at the top of the menu-bar menu and in Settings → System.
-- **Clicking the matrix** opens the panel with that agent's sessions (“CODEX · SESSIONS 2”), and the chosen housing lights up slightly. Clicking another housing switches the panel to it; clicking the same one again collapses it.
+- **The gear** in the header opens Settings. The app version is in the tooltip of the name and the gear, at the top of the menu-bar menu and in Settings → System.
+- **Clicking the matrix** opens the panel with that agent's sessions (“CODEX · SESSIONS”), and the chosen housing lights up slightly. Clicking another housing switches the panel to it; clicking the same one again collapses it.
 - **Clicking outside the window** (in another app or on the desktop) collapses an open sessions or settings panel.
 - **⌘ + ⇧ + K** from any app shows or hides the panel. No Accessibility permission needed.
 

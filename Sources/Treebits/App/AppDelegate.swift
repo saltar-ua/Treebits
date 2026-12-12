@@ -231,8 +231,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ui.windowOpen {
             let ps = Geo.panelSize(ui.visible(store.sessions), collapsed: ui.collapsedSubs, settings: ui.showSettings)
             let idx = ui.showSettings ? nil : vendors.firstIndex(of: ui.vendor)
-            let anchorTop = stack.maxY - CGFloat(idx ?? vendors.count) * Geo.unitH
-            let anchorBottom = anchorTop - (idx == nil ? Geo.wrenchH : Geo.unitH)
+            // налаштування не належать жодному агенту — верх панелі на рівні верху стовпчика (шапки);
+            // панель агента — на рівні верху його корпусу, під шапкою
+            let anchorTop = idx.map { stack.maxY - Geo.stackHeadH - CGFloat($0) * Geo.unitH } ?? stack.maxY
+            let anchorBottom = idx == nil ? stack.minY : anchorTop - Geo.unitH   // біля нижнього краю — низ стовпчика
             switch edge {
             case .left, .right:
                 panelLeft = edge == .right

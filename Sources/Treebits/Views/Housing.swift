@@ -8,7 +8,7 @@ import AVFoundation
 import Carbon
 import ServiceManagement
 
-/// Стовпчик корпусів: по одному на кожного запущеного агента, внизу один ключ налаштувань
+/// Стовпчик корпусів: зверху шапка «Treebits» з налаштуваннями, під нею по корпусу на кожного запущеного агента
 struct HousingStack: View {
     @ObservedObject var store: Store
     @ObservedObject var ui: UIState
@@ -18,10 +18,10 @@ struct HousingStack: View {
         let vendors = store.vendors
         let size = Geo.stack(vendors.count)
         VStack(spacing: 0) {
+            StackTitle(ui: ui)
             ForEach(vendors) { v in
                 VendorHousing(vendor: v, store: store, ui: ui)
             }
-            SettingsStrip(ui: ui)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .background(ChromeBackground(fill: T.bg, glow: true))
@@ -34,32 +34,44 @@ struct HousingStack: View {
     }
 }
 
-/// Тонка смужка налаштувань під усім стовпчиком: не належить жодному агенту
-struct SettingsStrip: View {
+/// Шапка над стовпчиком: назва Treebits, навпроти — шестерня налаштувань. Не належить жодному агенту;
+/// за неї, як і за корпус, можна тягнути вікно
+struct StackTitle: View {
     @ObservedObject var ui: UIState
     @State private var hover = false
 
+    var titleColor: Color { Theme.current.kind == .native ? T.text : (Theme.current.asgard ? Theme.gold : T.amber) }
+
     var body: some View {
         let on = ui.showSettings && ui.expanded
-        Button { ui.tapSettings() } label: {
-            HStack(spacing: 5) {
+        let r: CGFloat = Theme.current.kind == .native ? 5 : (Theme.current.asgard ? 2 : 0)
+        HStack(spacing: 4) {
+            Text(Theme.current.asgard ? "Treebits" : up("Treebits"))
+                .font(Theme.current.asgard ? titleFont(10) : mono(Theme.current.upper ? 9.5 : 10.5, .bold))
+                .tracking(Theme.current.upper ? 0.4 : 0)
+                .foregroundColor(titleColor)
+                .shadow(color: Theme.current.asgard ? Theme.gold.opacity(0.5) : .clear, radius: 3)
+                .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
+                .help("Treebits \(appVersion)")
+            Spacer(minLength: 2)
+            Button { ui.tapSettings() } label: {
                 SettingsIcon(active: on, size: 11)
                     .frame(width: 13, height: 13)
-                Text(up(L("Налаштування")))
-                    .font(mono(9.5, .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .frame(width: 20, height: 18)
+                    .background(RoundedRectangle(cornerRadius: r, style: .continuous)
+                        .fill(on ? T.amber : T.ink.opacity(hover ? 0.08 : 0)))
+                    .contentShape(Rectangle())
             }
-            .foregroundColor(on ? T.onAccent : (hover ? T.text : T.muted))
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, minHeight: Geo.setBtnH, maxHeight: Geo.setBtnH)
-            .background(on ? T.amber : T.ink.opacity(hover ? 0.06 : 0))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .help(L("Налаштування") + " · Treebits \(appVersion)")
+            .accessibilityLabel(L("Налаштування"))
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(L("Налаштування") + " · Treebits \(appVersion)")
-        .frame(height: Geo.wrenchH, alignment: .top)
+        .padding(.leading, 8).padding(.trailing, 5)
+        .frame(height: Geo.titleBarH)
+        .overlay(alignment: .bottom) { Rectangle().fill(T.line).frame(height: 1) }
+        .padding(.top, Theme.current.asgard ? 8 : 0)     // в «Асгарді» над шапкою рядок рун
+        .frame(height: Geo.stackHeadH, alignment: .bottom)
     }
 }
 
