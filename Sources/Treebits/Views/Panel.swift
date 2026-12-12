@@ -61,9 +61,6 @@ struct ExpandedView: View {
                      : up(store.sessions.isEmpty ? L("Сесії") : L("%@ · сесії", "\(ui.vendor.name)")))
                     .font(titleFont(12))
                     .foregroundColor(Theme.current.kind == .native ? T.text : (Theme.current.asgard ? Theme.gold : T.amber))
-                Text("\(mine.count)")
-                    .font(mono(11, .medium))
-                    .foregroundColor(T.muted)
                 HeaderChips(sessions: mine) { ui.tab = .working }
                 Spacer(minLength: 8)
                 if store.hasErrors && ui.vendor == .claude {

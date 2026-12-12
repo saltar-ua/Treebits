@@ -31,16 +31,16 @@ enum Geo {
     static let housingPad: CGFloat = 10
     static let counterH: CGFloat = 14
     static let chipH: CGFloat = 16             // чипи ⑂ саб-агенти · >_ фонові процеси під лічильниками
-    static let setBtnH: CGFloat = 24        // тонка смужка налаштувань під стовпчиком
+    static let titleBarH: CGFloat = 28      // шапка стовпчика: назва Treebits і шестерня налаштувань
     static let labelH: CGFloat = 13
     /// Ширина корпусу
     static var housingW: CGFloat { (matrixSide + 2 * housingPad).rounded(.up) }
     /// Корпус одного агента: назва, матриця, лічильники, чипи. Завжди однакового розміру.
     static var unitH: CGFloat { (housingPad + labelH + 6 + matrixSide + 8 + counterH + 5 + chipH + housingPad).rounded(.up) }
-    /// Смужка налаштувань під стовпчиком: спільна для всіх агентів
-    static var wrenchH: CGFloat { setBtnH + (Theme.current.asgard ? 8 : 0) }   // в «Асгарді» під смужкою рядок рун
-    /// Стовпчик корпусів (по одному на агента) + ключ
-    static func stack(_ n: Int) -> CGSize { CGSize(width: housingW, height: CGFloat(max(n, 1)) * unitH + wrenchH) }
+    /// Шапка над стовпчиком: спільна для всіх агентів
+    static var stackHeadH: CGFloat { titleBarH + (Theme.current.asgard ? 8 : 0) }   // в «Асгарді» над шапкою рядок рун
+    /// Шапка + стовпчик корпусів (по одному на агента)
+    static func stack(_ n: Int) -> CGSize { CGSize(width: housingW, height: stackHeadH + CGFloat(max(n, 1)) * unitH) }
     static let margin: CGFloat = 4
     static let expandedWidth: CGFloat = 460    // ширина панелі, що прилягає до корпусу
     static let headerH: CGFloat = 40
