@@ -90,7 +90,7 @@ enum TerminalFocus {
 
     static func windowMatches(_ w: AXUIElement, _ s: Session) -> Bool {
         let cwd = s.cwd
-        let repo = GitWorktree.mainRepo(cwd)        // сесія у worktree: вікно може бути відкрите на основному репозиторії
+        let repo = GitProject.mainRepo(cwd)        // сесія у worktree: вікно може бути відкрите на основному репозиторії
         let names = [s.project, (cwd as NSString).lastPathComponent].map { $0.lowercased() }.filter { !$0.isEmpty }
         if let doc = axString(w, kAXDocumentAttribute as String), !cwd.isEmpty {
             let path = URL(string: doc)?.path ?? doc

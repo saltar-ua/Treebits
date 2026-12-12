@@ -288,6 +288,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func makeMenu(withQuit: Bool) -> NSMenu {
         let menu = NSMenu()
+        let version = NSMenuItem(title: "Treebits \(appVersion)", action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
+        menu.addItem(.separator())
         let toggle = NSMenuItem(title: L("Показати / сховати Treebits"), action: #selector(togglePanel), keyEquivalent: "")
         toggle.target = self
         menu.addItem(toggle)

@@ -58,7 +58,7 @@ struct SettingsStrip: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help(L("Налаштування"))
+        .help(L("Налаштування") + " · Treebits \(appVersion)")
         .frame(height: Geo.wrenchH, alignment: .top)
     }
 }

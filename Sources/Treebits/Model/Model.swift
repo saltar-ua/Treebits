@@ -160,9 +160,9 @@ struct Session: Identifiable, Equatable {
     /// Пауза й стоп є лише для Claude Code: для нього є хуки й відомий процес CLI
     var controllable: Bool { vendor == .claude && pid > 0 }
 
-    /// Назва проєкту; для git worktree — назва основного репозиторію (гілка — у рядку метаданих)
+    /// Назва проєкту — репозиторій (для worktree — основний), а не тека; гілка — у рядку метаданих
     var project: String {
-        if let repo = GitWorktree.mainRepo(cwd) { return (repo as NSString).lastPathComponent }
+        if let p = GitProject.info(cwd) { return p.name }
         let name = (cwd as NSString).lastPathComponent
         return name.isEmpty ? vendor.rawValue : name
     }

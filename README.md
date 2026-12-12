@@ -52,7 +52,7 @@ Each row shows how long the current state has lasted, e.g. “Waiting on cloud �
 
 - **Four counters under the matrix** (for this agent's sessions only): “Needs attention” (questions, “in chat”, API errors; red, or yellow if it's only “in chat”), “Done”, “Working”, “Idle”. Zeros are dimmed. Paused sessions count as grey. **Clicking a counter** opens the panel on that tab (the grey one opens “Paused” when nothing is idle); clicking it again collapses the panel.
 - **Two chips under the counters:** ⑂ subagents working and >_ background tasks running (dimmed at zero). A click opens the “Working” tab.
-- **The Settings strip** under the stack opens Settings.
+- **The Settings strip** under the stack opens Settings. The app version is in its tooltip, at the top of the menu-bar menu and in Settings → System.
 - **Clicking the matrix** opens the panel with that agent's sessions (“CODEX · SESSIONS 2”), and the chosen housing lights up slightly. Clicking another housing switches the panel to it; clicking the same one again collapses it.
 - **Clicking outside the window** (in another app or on the desktop) collapses an open sessions or settings panel.
 - **⌘ + ⇧ + K** from any app shows or hides the panel. No Accessibility permission needed.
@@ -65,7 +65,7 @@ Each row shows how long the current state has lasted, e.g. “Waiting on cloud �
 - **Context:** at 80% or more an orange “CONTEXT 85%” tag appears, and one notification suggests running `/compact`.
 - **Hovering a row** shows two icon buttons: an arrow (go to the session's terminal) and a folder (open the project in Finder). Their names are in the tooltips.
 - **The model** is a tag next to the project name and next to each subagent.
-- **Git worktrees** (`git worktree add`, or a subagent's `.claude/worktrees/agent-…`) show the main repository's name as the project; the branch is in the bottom line.
+- **The project is always the repository**, not the folder the agent happens to work in: for a git worktree (`git worktree add`, a subagent's `.claude/worktrees/agent-…`, even after it is deleted) it's the main repository; for a clone in a folder named after a branch, the name from `origin`; for a subfolder, the repository root. The branch is shown separately, in the bottom line (⎇).
 - **Clicking a session** switches to its tab or window. A green or yellow session then turns grey. It also clears when you switch to its tab yourself.
 - **Right click:** mark as idle, open the folder, copy the path.
 - **Under each session is a tree** with two groups: “Working” (expanded) and “Done” (collapsed). Every group header shows the same summary: ⑂ the number of subagents, >_ the number of background tasks and, if any failed, ✕ with how many. A running subagent shows what it's doing; a finished one shows ✓ with its duration, then tokens and type, e.g. “70.2k tokens · implementer · 3 min ago”.
