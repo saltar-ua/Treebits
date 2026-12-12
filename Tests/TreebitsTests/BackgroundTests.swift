@@ -48,6 +48,12 @@ final class BackgroundTests: XCTestCase {
         XCTAssertNil(Background.awaited([task("srv", startedMinAgo: 60)], taskStartedAt: started, now: now))
     }
 
+    func testRecentTaskFromEarlierTaskIsAwaited() {
+        // перевірки запущено в попередній задачі, потім ти спитав щось побічне — агент їх ще чекає
+        let started = now.addingTimeInterval(-1 * 60)
+        XCTAssertEqual(Background.awaited([task("checks", startedMinAgo: 9)], taskStartedAt: started, now: now)?.id, "checks")
+    }
+
     func testVeryLongTaskIsNotAwaited() {
         let started = now.addingTimeInterval(-3 * 3600)
         XCTAssertNil(Background.awaited([task("a", startedMinAgo: 150)], taskStartedAt: started, now: now))

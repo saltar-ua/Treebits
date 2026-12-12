@@ -1,6 +1,6 @@
 # Treebits
 
-[![Version](https://img.shields.io/badge/version-0.2.1-blue)](CHANGELOG.md) [![Swift](https://img.shields.io/badge/Swift-5.7-F05138?logo=swift&logoColor=white)](Package.swift) [![macOS](https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple)](#installation)
+[![Version](https://img.shields.io/badge/version-0.2.2-blue)](CHANGELOG.md) [![Swift](https://img.shields.io/badge/Swift-5.7-F05138?logo=swift&logoColor=white)](Package.swift) [![macOS](https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple)](#installation)
 
 **English** · [Українська](README.uk.md)
 
@@ -43,7 +43,7 @@ When no agent is running at all, Claude's housing shows the bear asleep in its d
 
 Hooks switch the states; timers are only a safety net, and they check before acting.
 
-- 🔵 **Working**: a new prompt or a tool call. Leaves on `Stop` (🟢, or 🟡 if Claude ended with a question; but while a background task started in this task is still running, the session stays 🔵 with “Waiting on a background task”, because Claude carries on when it finishes; the same if Claude only reported in chat without a question. A question, a plan or an error stays 🟡. A background task’s completion notice continues the same task rather than starting a new one), on a permission prompt (🔴) or on an API error (🟠). Safety net: 5 min with no hook events, an unchanged transcript and no CPU load from the process and its commands. The session then turns grey with “Possibly stuck”.
+- 🔵 **Working**: a new prompt or a tool call. Leaves on `Stop` (🟢, or 🟡 if Claude ended with a question; but while a background task of this task (or one started in the previous task up to 30 min ago, if you asked something in between) is still running, the session stays 🔵 with “Waiting on a background task”, because Claude carries on when it finishes; the same if Claude only reported in chat without a question. A question, a plan or an error stays 🟡. A background task’s completion notice continues the same task rather than starting a new one), on a permission prompt (🔴) or on an API error (🟠). Safety net: 5 min with no hook events, an unchanged transcript and no CPU load from the process and its commands. The session then turns grey with “Possibly stuck”.
 - 🔴 **Question**: stays until you answer (a tool call or a new prompt turns it 🔵). No timer.
 - 🟡 **In chat** and 🟢 **Done**: stay until you open that session's window or tab, click its row or send a new prompt. No blind timer.
 - 🟠 **API error**: clears with the first successful reply.
