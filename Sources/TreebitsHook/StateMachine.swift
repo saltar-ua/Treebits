@@ -36,10 +36,12 @@ func finalState(_ s: [String: Any]) -> (String, String?) {
     return ("info", nil)
 }
 
-func handle(_ event: String, _ input: [String: Any], _ file: URL) {
+/// Обробляє подію й оновлює файл сесії. Повертає відповідь для Claude Code (JSON на stdout) або nil.
+@discardableResult
+func handle(_ event: String, _ input: [String: Any], _ file: URL) -> [String: Any]? {
     if event == "SessionEnd" {
         try? FileManager.default.removeItem(at: file)
-        return
+        return nil
     }
     let now = Date().timeIntervalSince1970
     var s = load(file) ?? [:]
@@ -80,6 +82,9 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
     var pending = s["pending"] as? Int ?? 0
     var mainStopped = s["main_stopped"] as? Bool ?? true
     var question = s["question"] as? String
+    let sid = input["session_id"] as? String ?? ""
+    let control = vendor == "claude" && !sid.isEmpty ? loadControl(sid) : [:]
+    let decision = vendor == "claude" ? pauseDecision(event, input, control) : nil
 
     switch event {
     case "SessionStart":
@@ -102,7 +107,9 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
         state = "working"; mainStopped = false; question = nil
         if vendor != "claude" { pending = 0; s["last_message"] = nil }
         s["activity"] = L("Думає…")
+        s["paused_at"] = nil
         if !injected {
+            clearSessionPause(sid)                  // людина сама написала в сесію — пауза знята
             s["did_work"] = false
             s["task_started_at"] = now
             s["task_duration"] = nil
@@ -195,6 +202,7 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
             state = "working"                       // ще працюють фонові саб-агенти
         } else {
             (state, question) = finalState(s)
+            clearSessionPause(sid)                  // задача закінчилась раніше, ніж спрацювала пауза
         }
 
     case "SubagentStop":
@@ -203,6 +211,21 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
 
     default:
         break
+    }
+
+    // Пауза: головний агент зупиняється після цього кроку (Stop від Claude Code тоді не надходить),
+    // саб-агент — перед наступним. Стан «paused» тримається, доки не прийде новий промпт.
+    switch decision?.target {
+    case .main?:
+        state = "paused"; mainStopped = true; question = nil
+        if s["paused_at"] == nil { s["paused_at"] = now }
+    case .agent(let aid)?:
+        var list = s["paused_agents"] as? [String] ?? []
+        if !list.contains(aid) { list.append(aid) }
+        s["paused_agents"] = Array(list.suffix(30))
+        if oldState == "paused" { state = "paused" }
+    case nil:
+        if oldState == "paused" && event != "UserPromptSubmit" && event != "SessionStart" { state = "paused" }
     }
 
     if vendor == "claude" {
@@ -222,4 +245,5 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
     s["question"] = question
     s["updated_at"] = now
     save(s, to: file)
+    return decision?.output
 }

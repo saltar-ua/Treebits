@@ -21,20 +21,7 @@ struct HousingStack: View {
             ForEach(vendors) { v in
                 VendorHousing(vendor: v, store: store, ui: ui)
             }
-            Button { ui.tapSettings() } label: {
-                let on = ui.showSettings && ui.expanded
-                let shape = Theme.current.kind == .native ? AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous)) : AnyShape(Rectangle())
-                SettingsIcon(active: on)
-                    .frame(width: 30, height: 30)
-                    .frame(maxWidth: .infinity, minHeight: Geo.setBtnH, maxHeight: Geo.setBtnH)
-                    .background(shape.fill(on ? T.amber : (Theme.current.kind == .native ? T.cell : Color.clear)))
-                    .overlay(shape.stroke(Theme.current.kind == .native ? T.line : T.amber, lineWidth: 1))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(L("Налаштування"))
-            .padding(Geo.housingPad)
-            .frame(height: Geo.wrenchH)
+            SettingsStrip(ui: ui)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .background(ChromeBackground(fill: T.bg, glow: true))
@@ -44,6 +31,35 @@ struct HousingStack: View {
         .contentShape(Rectangle())
         .gesture(windowDrag())
         .transaction { $0.animation = nil }
+    }
+}
+
+/// Тонка смужка налаштувань під усім стовпчиком: не належить жодному агенту
+struct SettingsStrip: View {
+    @ObservedObject var ui: UIState
+    @State private var hover = false
+
+    var body: some View {
+        let on = ui.showSettings && ui.expanded
+        Button { ui.tapSettings() } label: {
+            HStack(spacing: 5) {
+                SettingsIcon(active: on, size: 11)
+                    .frame(width: 13, height: 13)
+                Text(up(L("Налаштування")))
+                    .font(mono(9.5, .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundColor(on ? T.onAccent : (hover ? T.text : T.muted))
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: Geo.setBtnH, maxHeight: Geo.setBtnH)
+            .background(on ? T.amber : T.ink.opacity(hover ? 0.06 : 0))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(L("Налаштування"))
+        .frame(height: Geo.wrenchH, alignment: .top)
     }
 }
 
@@ -67,6 +83,12 @@ struct VendorHousing: View {
             (store.count(.working, v), Mood.working.color, L("В роботі"), .working),
             (max(0, store.count(.idle, v) - errors), Mood.sleeping.color, L("Неактивні"), .idle),
         ]
+    }
+
+    /// Лічильник поточної вкладки обведено; сірий — і для «На паузі»
+    func counterOn(_ g: SessionGroup) -> Bool {
+        let t = ui.currentTab(store.sessions)
+        return t == g || (g == .idle && t == .paused)
     }
 
     var body: some View {
@@ -106,20 +128,49 @@ struct VendorHousing: View {
                         .frame(maxWidth: .infinity, minHeight: Geo.counterH, maxHeight: Geo.counterH)
                         .background(RoundedRectangle(cornerRadius: Theme.current.kind == .native ? 4 : (Theme.current.asgard ? 2 : 0), style: .continuous)
                                         .fill(item.n > 0 ? item.color : (Theme.current.asgard ? Color(hex: 0x2a2216) : T.line)))
-                        .overlay(Rectangle().stroke(T.ink.opacity(ui.filter == item.group && selected ? 0.9 : 0), lineWidth: 1))
+                        .overlay(Rectangle().stroke(T.ink.opacity(selected && counterOn(item.group) ? 0.9 : 0), lineWidth: 1))
                         .animation(.easeInOut(duration: 0.2), value: item.n)
                         .animation(.easeInOut(duration: 0.2), value: item.color)
                         .contentShape(Rectangle())
-                        .onTapGesture { ui.tapCounter(item.group, vendor: vendor) }
-                        .help(L("%@ · %@: %@. Клікни, щоб показати лише їх", "\(vendor.title)", "\(item.name)", "\(item.n)"))
+                        .onTapGesture { ui.tapCounter(item.group, vendor: vendor, sessions: store.sessions) }
+                        .help(L("%@ · %@: %@. Клікни, щоб відкрити вкладку", "\(vendor.title)", "\(item.name)", "\(item.n)"))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: Geo.counterH, maxHeight: Geo.counterH)
+            liveChips.padding(.top, 5)
         }
         .padding(Geo.housingPad)
         .frame(width: Geo.housingW, height: Geo.unitH, alignment: .top)
         .background(selected ? T.selected : Color.clear)
         .overlay(alignment: .bottom) { Rectangle().fill(T.line).frame(height: 1) }
+    }
+
+    /// Чипи під лічильниками: ⑂ саб-агенти в роботі, >_ фонові процеси; нуль приглушений. Клік — вкладка «В роботі».
+    var liveChips: some View {
+        let live = LiveCounts(store.sessions.filter { $0.vendor == vendor })
+        return HStack(spacing: 3) {
+            housingChip(AnyView(Image(systemName: "arrow.triangle.branch").font(.system(size: 8, weight: .semibold))),
+                        live.agents, Color(hex: 0x6fd8ff), L("Саб-агенти в роботі: %@", "\(live.agents)"))
+            housingChip(AnyView(Text(">_").font(.system(size: 8, weight: .bold, design: .monospaced))),
+                        live.bg, bgTint, L("Фонові процеси: %@", "\(live.bg)"))
+        }
+        .frame(height: Geo.chipH)
+    }
+
+    func housingChip(_ icon: AnyView, _ n: Int, _ color: Color, _ tip: String) -> some View {
+        let r: CGFloat = Theme.current.kind == .native ? 4 : (Theme.current.asgard ? 2 : 0)
+        return HStack(spacing: 3) {
+            icon
+            Text("\(n)").font(mono(9.5, .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .foregroundColor(n > 0 ? color : T.muted.opacity(0.6))
+        .frame(maxWidth: .infinity, minHeight: Geo.chipH, maxHeight: Geo.chipH)
+        .background(RoundedRectangle(cornerRadius: r, style: .continuous).fill(T.cell))
+        .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).stroke(T.line, lineWidth: 1))
+        .animation(.easeInOut(duration: 0.2), value: n)
+        .contentShape(Rectangle())
+        .onTapGesture { ui.tapCounter(.working, vendor: vendor, sessions: store.sessions) }
+        .help(tip)
     }
 
     var tip: String {

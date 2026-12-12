@@ -32,6 +32,7 @@ enum Background {
         case .working, .done: return true
         case .info: return question == nil
         case .blocked, .cloud, .idle: return false        // idle від хука — свіжа сесія
+        case .paused: return false                         // на паузі з Treebits: не працює, хоч процес і чекає
         }
     }
 

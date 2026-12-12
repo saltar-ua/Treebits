@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.onChange = { [weak self] in
             guard let self = self else { return }
             self.notifier?.check(self.store.sessions)
+            self.ui.sync(self.store.sessions)
             self.applyFrame()
             self.autoHide?.evaluate()
             self.updateStatusIcon()

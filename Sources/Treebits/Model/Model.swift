@@ -12,11 +12,12 @@ let sessionsDir = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent(".claude/treebits/sessions")
 
 enum LightState: String {
-    case idle, working, done, blocked, info, cloud
+    case idle, working, done, blocked, info, cloud, paused
 
     var color: Color {
         switch self {
         case .cloud: return Color(red: 0.66, green: 0.55, blue: 1.00)
+        case .paused: return Color(red: 0.62, green: 0.71, blue: 0.84)
         case .working: return Color(red: 0.22, green: 0.55, blue: 1.00)
         case .done: return Color(red: 0.20, green: 0.84, blue: 0.35)
         case .blocked: return Color(red: 0.97, green: 0.26, blue: 0.22)
@@ -33,6 +34,7 @@ enum LightState: String {
         case .info: return L("В чаті")
         case .idle: return L("Неактивна")
         case .cloud: return L("Чекає хмару")
+        case .paused: return L("На паузі")
         }
     }
     var rank: Int {
@@ -42,6 +44,7 @@ enum LightState: String {
         case .done: return 2
         case .working: return 1
         case .cloud: return 0
+        case .paused: return 0
         case .idle: return 0
         }
     }
@@ -59,6 +62,22 @@ struct SubAgent: Identifiable, Equatable {
     var bg: [BgTask] = []          // фонові процеси, запущені цим саб-агентом
     var lastAt: Date? = nil        // останній запис у транскрипті
     var tokens: Int = 0            // розмір контексту на останньому кроці (як у Claude Code)
+
+    /// agent_id з хуків Claude Code: id — шлях до транскрипту …/agent-<agent_id>.jsonl
+    var agentId: String? {
+        guard id.hasSuffix(".jsonl") else { return nil }
+        let name = (id as NSString).lastPathComponent
+        guard name.hasPrefix("agent-") else { return nil }
+        return String(name.dropFirst(6).dropLast(6))
+    }
+}
+
+/// Керування сесією з Treebits
+enum SessionControl: Equatable {
+    case none
+    case pausing                   // пауза запитана: агент доробляє поточний крок
+    case paused                    // зупинився після кроку; «Продовжити» надішле «продовжуй»
+    case stopped(Date)             // процеси заморожено сигналом; «Продовжити» їх розморозить
 }
 
 /// Фоновий процес Bash: ще працює або щойно завершився
@@ -134,6 +153,12 @@ struct Session: Identifiable, Equatable {
     var awaitingCloud = false      // останній звіт у хмару закінчився питанням до людини
     var stalled = false            // «в роботі», але давно без жодних ознак життя
     var vendor: Vendor = .claude
+    var control: SessionControl = .none
+    var pausedAgents: Set<String> = []     // agent_id саб-агентів, яким запитали паузу
+    var agentsStopped: Set<String> = []    // … і ті, що вже зупинились на паузу (за хуком)
+    var pausedAt: Date?
+    /// Пауза й стоп є лише для Claude Code: для нього є хуки й відомий процес CLI
+    var controllable: Bool { vendor == .claude && pid > 0 }
 
     var project: String {
         let name = (cwd as NSString).lastPathComponent
@@ -144,14 +169,46 @@ struct Session: Identifiable, Equatable {
 }
 
 enum SessionGroup: String, CaseIterable {
-    case attention, done, working, idle      // порядок — порядок розділів у списку
+    case attention, done, working, paused, idle      // порядок — порядок розділів у списку
     var title: String {
         switch self {
         case .attention: return L("Потребує уваги")
         case .done: return L("Готово")
         case .working: return L("В роботі")
+        case .paused: return L("На паузі")
         case .idle: return L("Неактивні")
         }
+    }
+    /// Коротка назва для вкладки панелі
+    var tabTitle: String { self == .attention ? L("Увага") : title }
+}
+
+/// Що зараз працює: сесії, саб-агенти, фонові процеси (для чипів на корпусі й у заголовку панелі)
+struct LiveCounts: Equatable {
+    var sessions = 0, agents = 0, bg = 0
+    init(_ list: [Session]) {
+        for s in list {
+            if sessionGroup(s) == .working { sessions += 1 }
+            agents += s.subagents.filter { $0.running }.count
+            bg += s.bg.filter { $0.end == nil }.count + s.subagents.reduce(0) { $0 + $1.bg.filter { $0.end == nil }.count }
+        }
+    }
+}
+
+/// Вкладки панелі сесій: «Увага» (лише коли в ній щось є), «В роботі», «Готово», «На паузі», «Неактивні»
+enum Tabs {
+    static let order: [SessionGroup] = [.attention, .working, .done, .paused, .idle]
+
+    static func sessions(_ g: SessionGroup, _ list: [Session]) -> [Session] { list.filter { sessionGroup($0) == g } }
+
+    static func shown(_ list: [Session]) -> [SessionGroup] {
+        order.filter { $0 != .attention || list.contains { sessionGroup($0) == .attention } }
+    }
+
+    /// Вибрана вкладка, а якщо вона порожня — перша непорожня
+    static func effective(_ want: SessionGroup, _ list: [Session]) -> SessionGroup {
+        if list.contains(where: { sessionGroup($0) == want }) { return want }
+        return order.first { g in list.contains { sessionGroup($0) == g } } ?? want
     }
 }
 
@@ -160,6 +217,7 @@ func sessionGroup(_ s: Session) -> SessionGroup {
     switch s.display {
     case .done: return .done
     case .working: return .working
+    case .paused: return .paused
     default: return .idle
     }
 }

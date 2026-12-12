@@ -247,6 +247,7 @@ extension LightState {
         case .done: return Color(hex: 0x5be08f)
         case .idle: return Color(hex: 0xa8a296)
         case .cloud: return Color(hex: 0xb9a3ff)
+        case .paused: return Color(hex: 0x9db4d6)
         }
     }
 }

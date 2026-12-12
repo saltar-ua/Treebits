@@ -184,8 +184,8 @@ final class ProcTable {
     private var commands: [Int32: String] = [:]
     private var cpu: [Int32: Double] = [:]
 
-    private func refresh() {
-        guard Date().timeIntervalSince(stamp) > 3 else { return }
+    private func refresh(force: Bool = false) {
+        guard force || Date().timeIntervalSince(stamp) > 3 else { return }
         stamp = Date()
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/ps")
@@ -245,6 +245,20 @@ final class ProcTable {
         })
         return match.filter { !match.contains(parent[$0] ?? 0) }
             .map { ($0, cpu[$0] ?? 0) }.sorted { $0.0 < $1.0 }
+    }
+
+    /// pid усіх нащадків процесу — за свіжим знімком (для заморожування й розморожування)
+    func descendantPids(of root: Int32) -> [Int32] {
+        refresh(force: true)
+        var out: [Int32] = []
+        var stack = children[root] ?? []
+        var seen = Set<Int32>()
+        while let p = stack.popLast(), out.count < 2000 {
+            guard seen.insert(p).inserted else { continue }
+            out.append(p)
+            stack.append(contentsOf: children[p] ?? [])
+        }
+        return out
     }
 
     /// Нормалізовані командні рядки всіх нащадків процесу

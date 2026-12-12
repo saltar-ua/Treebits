@@ -35,6 +35,7 @@ private let english: [String: String] = [
     "Пише %@": "Writing %@",
     "План готовий — переглянь і підтверди": "The plan is ready — review and approve",
     "Планує задачі": "Planning tasks",
+    "Поставлено на паузу в Treebits": "Paused in Treebits",
     "Потрібен дозвіл: ": "Permission needed: ",
     "Потрібен твій дозвіл": "Your permission is needed",
     "Прибрано %@ (лишався порожнім)": "Removed %@ (it was left empty)",

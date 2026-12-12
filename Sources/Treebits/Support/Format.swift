@@ -44,6 +44,12 @@ func formatDuration(_ t: TimeInterval) -> String {
     return m % 60 == 0 ? L("%@ год", "\(h)") : L("%@ год %@ хв", "\(h)", "\(m % 60)")
 }
 
+/// Для живих сигналів: «4 с тому» з точністю до секунди в першу хвилину, далі — як formatAgo
+func formatSince(_ d: Date) -> String {
+    let t = max(0, Date().timeIntervalSince(d))
+    return t < 60 ? L("%@ с тому", "\(Int(t))") : formatDuration(t) + L(" тому")
+}
+
 func formatAgo(_ d: Date) -> String {
     let t = Date().timeIntervalSince(d)
     return t < 60 ? L("щойно") : formatDuration(t) + L(" тому")

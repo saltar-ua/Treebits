@@ -50,5 +50,10 @@ var finalInput = input
 finalInput["session_id"] = sid
 let safeId = sid.replacingOccurrences(of: "/", with: "_")
 let sessionFile = sessionsDir.appendingPathComponent("\(safeId).json")
-withLock { handle(event, finalInput, sessionFile) }
+// Пауза з Treebits: відповідь для Claude Code (див. Control.swift)
+var reply: [String: Any]?
+withLock { reply = handle(event, finalInput, sessionFile) }
+if let r = reply, let data = try? JSONSerialization.data(withJSONObject: r), let text = String(data: data, encoding: .utf8) {
+    print(text)
+}
 exit(0)
