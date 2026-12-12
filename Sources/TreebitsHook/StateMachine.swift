@@ -13,7 +13,7 @@ import Darwin
 let workTools: Set<String> = [
     "Edit", "Write", "MultiEdit", "NotebookEdit", "Bash",                       // Claude Code
     "apply_patch", "shell", "local_shell", "exec_command", "write_stdin",     // Codex
-    "Shell", "Delete", "edit_file", "search_replace", "write", "run_terminal_cmd", // Cursor
+    "Shell", "Delete", "StrReplace", "edit_file", "search_replace", "write", "run_terminal_cmd", // Cursor
     "run_shell_command", "write_file", "replace",                              // Gemini CLI
 ]
 
@@ -36,10 +36,12 @@ func finalState(_ s: [String: Any]) -> (String, String?) {
     return ("info", nil)
 }
 
-func handle(_ event: String, _ input: [String: Any], _ file: URL) {
+/// Обробляє подію й оновлює файл сесії. Повертає відповідь для Claude Code (JSON на stdout) або nil.
+@discardableResult
+func handle(_ event: String, _ input: [String: Any], _ file: URL) -> [String: Any]? {
     if event == "SessionEnd" {
         try? FileManager.default.removeItem(at: file)
-        return
+        return nil
     }
     let now = Date().timeIntervalSince1970
     var s = load(file) ?? [:]
@@ -80,6 +82,9 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
     var pending = s["pending"] as? Int ?? 0
     var mainStopped = s["main_stopped"] as? Bool ?? true
     var question = s["question"] as? String
+    let sid = input["session_id"] as? String ?? ""
+    let control = vendor == "claude" && !sid.isEmpty ? loadControl(sid) : [:]
+    let decision = vendor == "claude" ? pauseDecision(event, input, control) : nil
 
     switch event {
     case "SessionStart":
@@ -93,20 +98,23 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
         }
 
     case "UserPromptSubmit":
+        let prompt = String(((input["prompt"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+        // службові повідомлення (від агентів, нотифікації фонових задач) — не новий промпт людини,
+        // а продовження тієї самої задачі: зроблене й час початку не скидаємо
+        let injected = ["<agent-message", "<task-notification", "<system-reminder", "<teammate-message"]
+            .contains { prompt.hasPrefix($0) }
         s["awaiting_cloud"] = false
         state = "working"; mainStopped = false; question = nil
         if vendor != "claude" { pending = 0; s["last_message"] = nil }
-        s["did_work"] = false
-        s["task_started_at"] = now
-        s["task_duration"] = nil
         s["activity"] = L("Думає…")
-        s["current_todo"] = nil
-        if let p = input["prompt"] as? String {
-            let prompt = String(p.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
-            // службові повідомлення (від агентів, нотифікації задач) — не промпт користувача
-            let injected = ["<agent-message", "<task-notification", "<system-reminder", "<teammate-message"]
-                .contains { prompt.hasPrefix($0) }
-            if !injected {
+        s["paused_at"] = nil
+        if !injected {
+            clearSessionPause(sid)                  // людина сама написала в сесію — пауза знята
+            s["did_work"] = false
+            s["task_started_at"] = now
+            s["task_duration"] = nil
+            s["current_todo"] = nil
+            if !prompt.isEmpty {
                 s["last_prompt"] = prompt
                 if s["first_prompt"] == nil { s["first_prompt"] = prompt }
             }
@@ -159,6 +167,7 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
         let tool = input["tool_name"] as? String ?? ""
         s["last_tool"] = tool
         if workTools.contains(tool) { s["did_work"] = true }
+        trackTodos(tool, input["tool_input"], &s)
         s["activity"] = describeTool(tool, input["tool_input"])
         if !mainStopped { state = "working"; question = nil }
 
@@ -194,6 +203,7 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
             state = "working"                       // ще працюють фонові саб-агенти
         } else {
             (state, question) = finalState(s)
+            clearSessionPause(sid)                  // задача закінчилась раніше, ніж спрацювала пауза
         }
 
     case "SubagentStop":
@@ -202,6 +212,21 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
 
     default:
         break
+    }
+
+    // Пауза: головний агент зупиняється після цього кроку (Stop від Claude Code тоді не надходить),
+    // саб-агент — перед наступним. Стан «paused» тримається, доки не прийде новий промпт.
+    switch decision?.target {
+    case .main?:
+        state = "paused"; mainStopped = true; question = nil
+        if s["paused_at"] == nil { s["paused_at"] = now }
+    case .agent(let aid)?:
+        var list = s["paused_agents"] as? [String] ?? []
+        if !list.contains(aid) { list.append(aid) }
+        s["paused_agents"] = Array(list.suffix(30))
+        if oldState == "paused" { state = "paused" }
+    case nil:
+        if oldState == "paused" && event != "UserPromptSubmit" && event != "SessionStart" { state = "paused" }
     }
 
     if vendor == "claude" {
@@ -221,4 +246,5 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
     s["question"] = question
     s["updated_at"] = now
     save(s, to: file)
+    return decision?.output
 }

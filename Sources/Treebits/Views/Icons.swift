@@ -11,6 +11,7 @@ import ServiceManagement
 /// Значок налаштувань у поточному стилі
 struct SettingsIcon: View {
     let active: Bool
+    var size: CGFloat = 17
     var body: some View {
         switch Theme.current.kind {
         case .asgard: HornIcon(color: active ? T.onAccent : Theme.gold)
@@ -18,7 +19,7 @@ struct SettingsIcon: View {
         case .matrix: CRTIcon(color: active ? .black : T.amber)
         case .native:
             Image(systemName: "gearshape.fill")
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: size, weight: .medium))
                 .foregroundColor(active ? .white : T.muted)
         }
     }

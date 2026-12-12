@@ -19,7 +19,7 @@ Nothing leaves your Mac: Treebits only reads local hook events and Claude Code t
 
 ## Housing and character
 
-Each agent has its own housing, stacked in the order Claude, Codex, Cursor, Gemini, Grok. Claude's housing is always visible; the others appear only while that agent has sessions. Below the stack sits one shared settings button. Housings never change size, and panels open beside the stack, level with the housing you clicked.
+Each agent has its own housing, stacked in the order Claude, Codex, Cursor, Gemini, Grok. Claude's housing is always visible; the others appear only while that agent has sessions. Below the stack sits one shared, thin “Settings” strip: it belongs to no agent. Housings never change size, and panels open beside the stack, their top edge level with the top of the housing you clicked, and grow downwards (they move up only when the screen runs out).
 
 Characters: a bear for Claude, a ghost with a wavy hem for Codex, an owl for Cursor and Grok, a jellyfish for Gemini. Moods and their animations are the same for everyone.
 
@@ -41,7 +41,7 @@ When no agent is running at all, Claude's housing shows the bear asleep in its d
 
 Hooks switch the states; timers are only a safety net, and they check before acting.
 
-- 🔵 **Working**: a new prompt or a tool call. Leaves on `Stop` (🟢, or 🟡 if Claude ended with a question; but while a background task started in this task is still running, the session stays 🔵 with “Waiting on a background task”, because Claude carries on when it finishes), on a permission prompt (🔴) or on an API error (🟠). Safety net: 5 min with no hook events, an unchanged transcript and no CPU load from the process and its commands. The session then turns grey with “Possibly stuck”.
+- 🔵 **Working**: a new prompt or a tool call. Leaves on `Stop` (🟢, or 🟡 if Claude ended with a question; but while a background task started in this task is still running, the session stays 🔵 with “Waiting on a background task”, because Claude carries on when it finishes; the same if Claude only reported in chat without a question. A question, a plan or an error stays 🟡. A background task’s completion notice continues the same task rather than starting a new one), on a permission prompt (🔴) or on an API error (🟠). Safety net: 5 min with no hook events, an unchanged transcript and no CPU load from the process and its commands. The session then turns grey with “Possibly stuck”.
 - 🔴 **Question**: stays until you answer (a tool call or a new prompt turns it 🔵). No timer.
 - 🟡 **In chat** and 🟢 **Done**: stay until you open that session's window or tab, click its row or send a new prompt. No blind timer.
 - 🟠 **API error**: clears with the first successful reply.
@@ -50,22 +50,31 @@ Hooks switch the states; timers are only a safety net, and they check before act
 
 Each row shows how long the current state has lasted, e.g. “Waiting on cloud · 3 min”.
 
-- **Four counters under the matrix** (for this agent's sessions only): “Needs attention” (questions, “in chat”, API errors; red, or yellow if it's only “in chat”), “Done”, “Working”, “Idle”. Zeros are dimmed. **Clicking a counter** opens the panel with just those sessions. Click it again, or the “×” on the FILTER tag in the header, to clear the filter.
-- **The wrench button** under the stack opens Settings.
+- **Four counters under the matrix** (for this agent's sessions only): “Needs attention” (questions, “in chat”, API errors; red, or yellow if it's only “in chat”), “Done”, “Working”, “Idle”. Zeros are dimmed. Paused sessions count as grey. **Clicking a counter** opens the panel on that tab (the grey one opens “Paused” when nothing is idle); clicking it again collapses the panel.
+- **Two chips under the counters:** ⑂ subagents working and >_ background tasks running (dimmed at zero). A click opens the “Working” tab.
+- **The Settings strip** under the stack opens Settings. The app version is in its tooltip, at the top of the menu-bar menu and in Settings → System.
 - **Clicking the matrix** opens the panel with that agent's sessions (“CODEX · SESSIONS 2”), and the chosen housing lights up slightly. Clicking another housing switches the panel to it; clicking the same one again collapses it.
 - **Clicking outside the window** (in another app or on the desktop) collapses an open sessions or settings panel.
 - **⌘ + ⇧ + K** from any app shows or hides the panel. No Accessibility permission needed.
 
 ## Sessions panel
 
-- Sessions are split into sections, like the counters under the matrix: “Needs attention” (questions, “in chat”, API errors), “Done”, “Working”, “Idle”. Each section has a header with a coloured dot and a count, and idle sessions are dimmed. When all sessions fall into one section (for example, with a filter), there is no header. Within a section, red comes before yellow and the newest are on top.
+- **Tabs** split the sessions: “Attention” (questions, “in chat”, API errors), “Working”, “Done”, “Paused” (paused and stopped), “Idle”. Each tab shows its count; “Attention” appears only when something needs you, and a new session there opens it by itself. The tab you pick is remembered; when it empties, the panel moves to the first tab that isn't empty. The panel is as tall as the tab's sessions, up to 8, and scrolls beyond that. The header sums up the agent: ● sessions working, ⑂ subagents working, >_ background tasks running. Idle sessions are dimmed and have no tree, except background tasks that still run; within a tab, red comes before yellow and the newest are on top.
 - **A session row:** when the state changed, the project and the session title (from `/rename`, the automatic summary or the first prompt), the state with a timer (“Working 12 min”, “Waiting 3 min”, “Done · 5 min ago”). Below them is what Claude is doing right now, and at the bottom the model, git branch, context size and output tokens.
+- **Live signals** on a working session: a coloured bar on the left, a pulsing dot before the current action, a line running along the bottom, and how long ago the agent last did something (“4s ago”); running subagents show the same “ago”. They stop when the screen sleeps.
 - **Context:** at 80% or more an orange “CONTEXT 85%” tag appears, and one notification suggests running `/compact`.
-- **Hovering a row** shows “OPEN” (go to the session's terminal) and “FOLDER” (open the project in Finder).
+- **Hovering a row** shows two icon buttons: an arrow (go to the session's terminal) and a folder (open the project in Finder). Their names are in the tooltips.
+- **The model** is a tag next to the project name and next to each subagent.
+- **The project is always the repository**, not the folder the agent happens to work in: for a git worktree (`git worktree add`, a subagent's `.claude/worktrees/agent-…`, even after it is deleted) it's the main repository; for a clone in a folder named after a branch, the name from `origin`; for a subfolder, the repository root. The branch is shown separately, in the bottom line (⎇).
 - **Clicking a session** switches to its tab or window. A green or yellow session then turns grey. It also clears when you switch to its tab yourself.
 - **Right click:** mark as idle, open the folder, copy the path.
-- **Subagents** are split into “Working” (expanded) and “Done” (collapsed). A running agent shows what it's doing, its model and type. A finished one shows its duration, tokens, model and type, e.g. “2m 38s · 70.2k tokens · Sonnet 5.5 · implementer”.
-- **Background tasks** (Bash with `run_in_background`, or a command Claude Code moved to the background after a timeout) appear under the subagent that started them, or under the session. If a subagent has finished but its task is still running, the task moves under the session. The last line of output shows under the title; a click opens the output file in your text editor. After a task ends it shows the result for 3 min (“✓ done” or “✗ exit 1”) and then disappears. The group collapses.
+- **Under each session is a tree** with two groups: “Working” (expanded) and “Done” (collapsed). Every group header shows the same summary: ⑂ the number of subagents, >_ the number of background tasks and, if any failed, ✕ with how many. A running subagent shows what it's doing; a finished one shows ✓ with its duration, then tokens and type, e.g. “70.2k tokens · implementer · 3 min ago”.
+- **Background tasks** (Bash with `run_in_background`, or a command Claude Code moved to the background after a timeout) hang under the subagent that started them, or sit in the session's own groups. If a subagent has finished but its task is still running, the task moves under the session. The icon shows the state: >_ with a blinking dot while it runs, a green ✓ or a red ✕ when it ends. The last line of output shows under the title; a click opens the output file in your text editor. After a task ends it shows the result for 3 min (“done” or “exit 1”) and then disappears. A subagent's tasks fold with the chevron in front of its icon; folded, the subagent shows the state icons with counts on the right.
+- **Pause, stop, resume** (Claude Code only). Hovering a working session shows ⏸ and ■; they are also in the right-click menu.
+  - **Pause** lets the agent finish the step in progress, then stops the session (“Pausing after this step…”). If the agent is still choosing its next tool, that tool doesn't run. If the agent ends its turn before any step, the request is dropped.
+  - **Stop** freezes the `claude` process and everything it started (`SIGSTOP`) right away. Commands, tests and servers stop where they are.
+  - A paused or stopped session goes to the “Paused” section and gets a green “▶ RESUME” button. After a pause, Resume types “continue” into the session, like the restart button (needs Accessibility). After a stop, Resume unfreezes the processes (`SIGCONT`) and the work goes on from the same place. Freezes of up to 10 minutes have been tested, even in the middle of a reply; a much longer one can drop the API connection, and then the session shows an API error with a restart button.
+  - **A subagent** gets ⏸ on hover. Its next tool call is refused with a note that it was paused, so the subagent wraps up and reports back, and the main agent carries on. ▶ asks the session to continue that subagent. Subagents have no separate stop: freezing one would freeze the whole session.
 - **Network drops:** a session with an API error has a restart button, and the header has “RESTART ALL”. Restoring types “continue” + Enter into the session (“продовжуй” when the UI is in Ukrainian).
 
 ## Settings
@@ -104,7 +113,7 @@ What `install.sh` does:
 - builds `~/Applications/Treebits.app` (macOS 13+, arm64 and x86_64) and the hook binary `~/.claude/treebits/bin/treebits-hook`. If a version under an earlier name is installed, it removes its login item and the app and carries the settings and data over to Treebits;
 - the app identifier is the `BUNDLE_ID` variable at the top of `install.sh` (default `io.github.saltar-ua.treebits`), the version comes from the `VERSION` file;
 - **adds hooks to `~/.claude/settings.json`**: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SubagentStop`. Your existing hooks stay untouched, key order and indentation are preserved, and a copy `~/.claude/settings.json.treebits-backup` is made first. Safe to run again;
-- builds the Treebits Bridge extension from `Bridge/` and installs it into Cursor / VS Code if present (the app is found by bundle id, so a renamed one or one outside `/Applications` works too; reload the editor window afterwards: Developer: Reload Window). With it a click opens exactly the right window and terminal, and restoring types into the right terminal without stealing focus. In windows that were already open, run “Developer: Restart Extension Host”;
+- builds the Treebits Bridge extension from `Bridge/` and installs it into Cursor / VS Code if present (the app is found by bundle id, so a renamed one or one outside `/Applications` works too; reload the editor window afterwards: Developer: Reload Window). With it a click opens exactly the right window and terminal (for a session in the Claude Code panel, that very conversation), and restoring types into the right terminal without stealing focus. In windows that were already open, run “Developer: Restart Extension Host”;
 - launches Treebits. Restart `claude` sessions started before installation: hooks are picked up at start.
 
 Permissions:
@@ -144,7 +153,7 @@ If Codex or Gemini CLI shows up later, add its hook with the button in the Hooks
 
 ## How it works
 
-Hooks call `treebits-hook` (other agents with `--vendor codex|cursor|gemini`), which writes each session's state to `~/.claude/treebits/sessions/<id>.json` with a `vendor` field. The app reads these files every second, plus Claude Code transcripts in `~/.claude/projects/`, where it finds subagents, background tasks, tokens and API errors. The activity text the hook writes follows the UI language (the app keeps it in `~/.claude/treebits/lang`).
+Hooks call `treebits-hook` (other agents with `--vendor codex|cursor|gemini`), which writes each session's state to `~/.claude/treebits/sessions/<id>.json` with a `vendor` field. The app reads these files every second, plus Claude Code transcripts in `~/.claude/projects/`, where it finds subagents, background tasks, tokens and API errors. The activity text the hook writes follows the UI language (the app keeps it in `~/.claude/treebits/lang`). Pause requests go the other way: the app writes `~/.claude/treebits/control/<id>.json`, and the hook answers Claude Code's next `PreToolUse` or `PostToolUse` event with “stop” (or refuses the tool for a subagent).
 
 ## Building
 

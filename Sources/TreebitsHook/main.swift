@@ -14,7 +14,6 @@ import Darwin
 // MARK: - main
 
 var args = Array(CommandLine.arguments.dropFirst())
-var vendor = "claude"
 if let k = args.firstIndex(of: "--vendor"), k + 1 < args.count {
     vendor = args[k + 1].lowercased()
     args.removeSubrange(k...(k + 1))
@@ -51,5 +50,10 @@ var finalInput = input
 finalInput["session_id"] = sid
 let safeId = sid.replacingOccurrences(of: "/", with: "_")
 let sessionFile = sessionsDir.appendingPathComponent("\(safeId).json")
-withLock { handle(event, finalInput, sessionFile) }
+// Пауза з Treebits: відповідь для Claude Code (див. Control.swift)
+var reply: [String: Any]?
+withLock { reply = handle(event, finalInput, sessionFile) }
+if let r = reply, let data = try? JSONSerialization.data(withJSONObject: r), let text = String(data: data, encoding: .utf8) {
+    print(text)
+}
 exit(0)

@@ -123,3 +123,23 @@ final class TranscriptStateTests: XCTestCase {
         XCTAssertFalse(interruptedInTranscript(f.path, after: .distantPast), "дивимось лише на два останні рядки")
     }
 }
+
+final class KeepsWorkingTests: XCTestCase {
+    func testWaitingKeepsDoneAndPlainChatReplyWorking() {
+        XCTAssertTrue(Background.keepsWorking(state: .done, question: nil, waiting: true))
+        XCTAssertTrue(Background.keepsWorking(state: .working, question: nil, waiting: true))
+        XCTAssertTrue(Background.keepsWorking(state: .info, question: nil, waiting: true),
+                      "звіт у чаті без питання («перевірка йде у фоні») — агент продовжить сам")
+    }
+
+    func testQuestionsAndPermissionsStillNeedYou() {
+        XCTAssertFalse(Background.keepsWorking(state: .info, question: "Merge now?", waiting: true))
+        XCTAssertFalse(Background.keepsWorking(state: .blocked, question: nil, waiting: true))
+        XCTAssertFalse(Background.keepsWorking(state: .cloud, question: nil, waiting: true))
+        XCTAssertFalse(Background.keepsWorking(state: .idle, question: nil, waiting: true))
+    }
+
+    func testNothingAwaited() {
+        XCTAssertFalse(Background.keepsWorking(state: .done, question: nil, waiting: false))
+    }
+}

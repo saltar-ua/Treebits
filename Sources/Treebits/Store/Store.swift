@@ -14,7 +14,7 @@ final class Store: ObservableObject {
     private var agentCache: [String: AgentFileInfo] = [:]
     private var agentCacheTime: [String: Date] = [:]
     private let bgScanner = BgScanner()
-    private let procs = ProcTable()
+    let procs = ProcTable()
     private let desktop = DesktopSessions()
     private var stalled: Set<String> = []
     @Published private(set) var restoring: Set<String> = []
@@ -150,6 +150,11 @@ final class Store: ObservableObject {
     private var timer: Timer?
     var onChange: (() -> Void)?
 
+    /// Для превʼю й знімків оформлення: задані сесії, без читання диска й без таймера
+    init(preview: [Session]) {
+        sessions = preview
+    }
+
     init() {
         reload()
         let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in self?.reload() }
@@ -159,9 +164,10 @@ final class Store: ObservableObject {
 
     /// «Чекає хмару» рахується разом із «В роботі»
     /// «Чекає хмару» рахується разом із неактивними (сірий лічильник)
-    func count(_ st: LightState) -> Int { sessions.filter { $0.display == st || (st == .idle && $0.display == .cloud) }.count }
+    /// «Чекає хмару» й «На паузі» рахуються в сірому лічильнику
+    func count(_ st: LightState) -> Int { sessions.filter { $0.display == st || (st == .idle && ($0.display == .cloud || $0.display == .paused)) }.count }
     func count(_ st: LightState, _ v: Vendor) -> Int {
-        sessions.filter { $0.vendor == v && ($0.display == st || (st == .idle && $0.display == .cloud)) }.count
+        sessions.filter { $0.vendor == v && ($0.display == st || (st == .idle && ($0.display == .cloud || $0.display == .paused))) }.count
     }
     func onlyCloud(_ v: Vendor) -> Bool { sessions.contains { $0.vendor == v && $0.display == .cloud } }
 
@@ -236,6 +242,13 @@ final class Store: ObservableObject {
             s.vendor = vendor
             s.remote = d["remote"] as? Bool ?? false
             s.awaitingCloud = d["awaiting_cloud"] as? Bool ?? false
+            if isClaude {                         // пауза й стоп з Treebits
+                let c = readControl(id)
+                s.control = sessionControl(c, hookState: state)
+                s.pausedAgents = Set((c["agents"] as? [String: String] ?? [:]).filter { $0.value == "pause" }.keys)
+                s.agentsStopped = Set(d["paused_agents"] as? [String] ?? [])
+                s.pausedAt = (d["paused_at"] as? Double).map { Date(timeIntervalSince1970: $0) }
+            }
             if isClaude {                         // транскрипти у форматі Claude Code
                 s.subagents = loadSubagents(sessionId: id, transcript: s.transcriptPath,
                                             launches: d["subagents"] as? [[String: Any]] ?? [], now: now)
@@ -363,12 +376,18 @@ final class Store: ObservableObject {
     }
 
     private func baseDisplay(_ s: Session, now: Date) -> LightState {
+        switch s.control {
+        case .paused, .stopped: return .paused
+        case .pausing, .none: break
+        }
         if s.state == .blocked { return .blocked }
         if s.apiError != nil { return .idle }                     // обрив мережі / помилка API — сірий
         // Саб-агенти чи фонові процеси поточної задачі ще працюють — синій, навіть якщо головний
         // агент уже зупинився: коли процес завершиться, Claude отримає результат і продовжить
-        let subRecent = (s.subagentActivity.map { now.timeIntervalSince($0) < 90 } ?? false)
-            || s.subagents.contains { $0.running } || s.waitingBg
+        // (лише якщо саб-агент діяв уже після останньої події головного: інакше все вже скінчилось)
+        let subRecent = (s.subagentActivity.map { now.timeIntervalSince($0) < 90 && $0 > s.updatedAt } ?? false)
+            || s.subagents.contains { $0.running }
+        if Background.keepsWorking(state: s.state, question: s.question, waiting: s.waitingBg) { return .working }
         let lastSign = max(s.updatedAt, s.subagentActivity ?? .distantPast)
         let pendingAlive = s.pending > 0 && now.timeIntervalSince(lastSign) < 15 * 60
         if s.state != .info && (subRecent || (s.state == .working && pendingAlive)) { return .working }

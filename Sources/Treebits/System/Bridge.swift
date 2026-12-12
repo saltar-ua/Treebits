@@ -43,7 +43,9 @@ enum Bridge {
         let id = UUID().uuidString
         let cmdURL = dir.appendingPathComponent("\(id).cmd.json")
         let resURL = dir.appendingPathComponent("\(id).result.json")
-        var cmd: [String: Any] = ["action": action, "ancestors": ancestors(s.pid), "created": Date().timeIntervalSince1970]
+        // session — щоб у панелі Claude Code відкрити саме цю розмову, а не останню
+        var cmd: [String: Any] = ["action": action, "ancestors": ancestors(s.pid), "session": s.id,
+                                  "created": Date().timeIntervalSince1970]
         if let t = text { cmd["text"] = t }
         guard let data = try? JSONSerialization.data(withJSONObject: cmd) else { completion(nil); return }
         do { try data.write(to: cmdURL, options: .atomic) } catch { completion(nil); return }

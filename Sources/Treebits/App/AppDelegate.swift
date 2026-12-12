@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.onChange = { [weak self] in
             guard let self = self else { return }
             self.notifier?.check(self.store.sessions)
+            self.ui.sync(self.store.sessions)
             self.applyFrame()
             self.autoHide?.evaluate()
             self.updateStatusIcon()
@@ -235,7 +236,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch edge {
             case .left, .right:
                 panelLeft = edge == .right
-                alignTop = (anchorTop + anchorBottom) / 2 >= vis.midY
+                // верх панелі — на рівні верху корпусу, і панель росте вниз; вгору зсувається,
+                // лише коли знизу не вистачає екрана (нижче, при обмеженні py)
+                alignTop = true
             case .top, .bottom:
                 panelLeft = along >= 0.5
                 alignTop = edge == .top
@@ -285,6 +288,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func makeMenu(withQuit: Bool) -> NSMenu {
         let menu = NSMenu()
+        let version = NSMenuItem(title: "Treebits \(appVersion)", action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
+        menu.addItem(.separator())
         let toggle = NSMenuItem(title: L("Показати / сховати Treebits"), action: #selector(togglePanel), keyEquivalent: "")
         toggle.target = self
         menu.addItem(toggle)

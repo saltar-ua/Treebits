@@ -11,8 +11,9 @@ import ServiceManagement
 enum Restorer {
     static var message: String { L("продовжуй") }
 
-    /// Відкриває сесію і вводить «продовжуй» + Enter. Повертає false, якщо не вдалося.
-    static func restore(_ s: Session, completion: @escaping (Bool) -> Void) {
+    /// Відкриває сесію і вводить текст (за замовчуванням «продовжуй») + Enter. Повертає false, якщо не вдалося.
+    static func restore(_ s: Session, text: String = Restorer.message, completion: @escaping (Bool) -> Void) {
+        let message = text
         if let app = Bridge.editorApp(s) {
             Bridge.send("restore", s, text: message) { res in
                 guard let res = res else {

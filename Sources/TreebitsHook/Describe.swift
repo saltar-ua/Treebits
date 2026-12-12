@@ -12,27 +12,32 @@ extension String {
 func describeTool(_ tool: String, _ input: Any?) -> String {
     let i = input as? [String: Any] ?? [:]
     func file(_ key: String = "file_path") -> String {
-        ((i[key] as? String) ?? "").split(separator: "/").last.map(String.init) ?? ""
+        // Cursor називає шлях target_file (read_file, edit_file) або path
+        let raw = (i[key] as? String) ?? (key == "file_path" ? (i["path"] as? String) ?? (i["target_file"] as? String) : nil) ?? ""
+        return raw.split(separator: "/").last.map(String.init) ?? ""
     }
     func short(_ x: String, _ n: Int = 70) -> String {
         let t = x.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         return t.count > n ? String(t.prefix(n)) + "…" : t
     }
     switch tool {
-    case "Edit", "MultiEdit": return L("Редагує %@", "\(file())")
+    case "Edit", "MultiEdit", "StrReplace": return L("Редагує %@", "\(file())")
     case "Write": return L("Пише %@", "\(file())")
     case "NotebookEdit": return L("Редагує %@", "\(file("notebook_path"))")
     case "Read", "read_file": return L("Читає %@", "\(file())")
     case "write_file": return L("Пише %@", "\(file())")
     case "replace", "edit_file", "search_replace", "apply_patch": return L("Редагує %@", "\(file().ifEmptyStr(L("файли")))")
     case "Shell", "shell", "local_shell", "exec_command", "run_shell_command", "run_terminal_cmd":
+        if let d = i["description"] as? String, !d.isEmpty { return short(d) }
         let cmd = (i["command"] as? String) ?? ((i["command"] as? [String])?.joined(separator: " ")) ?? ""
         return L("Виконує: ") + short(cmd)
     case "Bash":
         if let d = i["description"] as? String, !d.isEmpty { return short(d) }
         return L("Виконує: ") + short(i["command"] as? String ?? "")
     case "Grep": return L("Шукає «%@»", "\(short(i["pattern"] as? String ?? "", 40))")
-    case "Glob": return L("Шукає файли %@", "\(short(i["pattern"] as? String ?? "", 40))")
+    case "Glob":
+        let pat = (i["pattern"] as? String) ?? (i["glob_pattern"] as? String) ?? ""
+        return L("Шукає файли %@", "\(short(pat, 40))")
     case "WebSearch": return L("Шукає в інтернеті: %@", "\(short(i["query"] as? String ?? "", 50))")
     case "WebFetch": return L("Читає %@", "\(URL(string: i["url"] as? String ?? "")?.host ?? L("сторінку"))")
     case "Task", "Agent":

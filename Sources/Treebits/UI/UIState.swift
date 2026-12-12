@@ -35,7 +35,6 @@ final class UIState: ObservableObject {
                 guard token == self.transition, !self.expanded else { return }
                 self.windowOpen = false
                 self.showSettings = false
-                self.filter = nil
                 self.onChange?()
             }
         }
@@ -65,8 +64,11 @@ final class UIState: ObservableObject {
         didSet { UserDefaults.standard.set(soundOn, forKey: "soundOn") }
     }
 
-    /// Фільтр списку сесій — клік по лічильнику під матрицею
-    @Published var filter: SessionGroup? = nil { didSet { onChange?() } }
+    /// Вкладка панелі сесій; запам'ятовується між запусками
+    @Published var tab = SessionGroup(rawValue: UserDefaults.standard.string(forKey: "sessionTab") ?? "") ?? .working {
+        didSet { UserDefaults.standard.set(tab.rawValue, forKey: "sessionTab"); if tab != oldValue { onChange?() } }
+    }
+    private var seenAttention: Set<String> = []
 
     @Published var settingsTab = UserDefaults.standard.string(forKey: "settingsTab") ?? "look" {
         didSet { UserDefaults.standard.set(settingsTab, forKey: "settingsTab") }
@@ -111,18 +113,37 @@ final class UIState: ObservableObject {
         autostart = LoginItem.isEnabled
     }
 
-    /// Сесії, які показує панель з урахуванням фільтра
+    /// Сесії агента, чию панель показано
+    func mine(_ sessions: [Session]) -> [Session] { sessions.filter { $0.vendor == vendor } }
+
+    /// Вкладка, яку панель показує зараз: вибрана, або перша непорожня, якщо вибрана спорожніла
+    func currentTab(_ sessions: [Session]) -> SessionGroup { Tabs.effective(tab, mine(sessions)) }
+
+    /// Сесії поточної вкладки
     func visible(_ sessions: [Session]) -> [Session] {
-        let mine = sessions.filter { $0.vendor == vendor }
-        guard let f = filter else { return mine }
-        return mine.filter { sessionGroup($0) == f }
+        let list = mine(sessions)
+        return Tabs.sessions(Tabs.effective(tab, list), list)
     }
 
-    /// Клік по лічильнику: відкрити панель агента з фільтром; повторний клік — зняти фільтр
-    func tapCounter(_ g: SessionGroup, vendor v: Vendor) {
-        if filter == g && vendor == v && expanded && !showSettings { filter = nil; return }
+    /// Після кожного оновлення сесій: нова сесія, що потребує уваги, відкриває «Увагу»;
+    /// спорожнілу вкладку змінює перша непорожня
+    func sync(_ sessions: [Session]) {
+        let attention = Set(sessions.filter { sessionGroup($0) == .attention }.map { $0.id })
+        let fresh = attention.subtracting(seenAttention)
+        seenAttention = attention
+        if sessions.contains(where: { fresh.contains($0.id) && $0.vendor == vendor }) { tab = .attention }
+        let t = currentTab(sessions)
+        if t != tab { tab = t }
+    }
+
+    /// Клік по лічильнику: відкрити панель агента на цій вкладці; повторний клік — згорнути.
+    /// Сірий лічильник рахує й сесії на паузі: якщо неактивних немає, відкривається «На паузі».
+    func tapCounter(_ g: SessionGroup, vendor v: Vendor, sessions: [Session]) {
+        let list = sessions.filter { $0.vendor == v }
+        let target = g == .idle && Tabs.sessions(.idle, list).isEmpty && !Tabs.sessions(.paused, list).isEmpty ? .paused : g
+        if vendor == v && expanded && !showSettings && Tabs.effective(tab, list) == target { expanded = false; return }
         vendor = v
-        filter = g
+        tab = target
         showSettings = false
         expanded = true
     }
@@ -150,7 +171,7 @@ final class UIState: ObservableObject {
     /// Клік по матриці агента: розгорнути його сесії, перемкнутись на нього або згорнути
     func tapMatrix(_ v: Vendor) {
         if expanded && !showSettings && vendor == v { expanded = false }
-        else { vendor = v; showSettings = false; filter = nil; expanded = true }
+        else { vendor = v; showSettings = false; expanded = true }
     }
     /// Клік по кнопці з ключем: відкрити налаштування або згорнути
     func tapSettings() {

@@ -27,6 +27,7 @@ enum TerminalFocus {
                 _ = raiseWindow(of: app, matching: s)
                 bringToFront(app)
             } else if let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.todesktop.230313mzl4w4u92").first {
+                _ = raiseWindow(of: app, matching: s)
                 bringToFront(app)
             }
             return
@@ -89,13 +90,15 @@ enum TerminalFocus {
 
     static func windowMatches(_ w: AXUIElement, _ s: Session) -> Bool {
         let cwd = s.cwd
-        let project = s.project.lowercased()
+        let repo = GitProject.mainRepo(cwd)        // сесія у worktree: вікно може бути відкрите на основному репозиторії
+        let names = [s.project, (cwd as NSString).lastPathComponent].map { $0.lowercased() }.filter { !$0.isEmpty }
         if let doc = axString(w, kAXDocumentAttribute as String), !cwd.isEmpty {
             let path = URL(string: doc)?.path ?? doc
             if path == cwd || path.hasPrefix(cwd + "/") { return true }
+            if let r = repo, path == r || path.hasPrefix(r + "/") { return true }
         }
         if let title = axString(w, kAXTitleAttribute as String)?.lowercased(),
-           !project.isEmpty, title.contains(project) { return true }
+           names.contains(where: { title.contains($0) }) { return true }
         return false
     }
 

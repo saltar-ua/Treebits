@@ -52,6 +52,7 @@ struct ExpandedView: View {
     @ObservedObject var ui: UIState
 
     var body: some View {
+        let mine = ui.mine(store.sessions)
         let list = ui.visible(store.sessions)
         let size = Geo.panel(list, collapsed: ui.collapsedSubs)
         VStack(alignment: .leading, spacing: 0) {
@@ -60,24 +61,10 @@ struct ExpandedView: View {
                      : up(store.sessions.isEmpty ? L("Сесії") : L("%@ · сесії", "\(ui.vendor.name)")))
                     .font(titleFont(12))
                     .foregroundColor(Theme.current.kind == .native ? T.text : (Theme.current.asgard ? Theme.gold : T.amber))
-                Text("\(list.count)")
+                Text("\(mine.count)")
                     .font(mono(11, .medium))
                     .foregroundColor(T.muted)
-                if let f = ui.filter {
-                    Button { ui.filter = nil } label: {
-                        HStack(spacing: 4) {
-                            Text(up(L("Фільтр: %@", "\(f.title)"))).font(mono(10, .bold))
-                            Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
-                        }
-                        .foregroundColor(T.onAccent)
-                        .padding(.horizontal, 6)
-                        .frame(height: 18)
-                        .background(RoundedRectangle(cornerRadius: Theme.current.kind == .native ? 9 : 0).fill(T.amber))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("Зняти фільтр"))
-                }
+                HeaderChips(sessions: mine) { ui.tab = .working }
                 Spacer(minLength: 8)
                 if store.hasErrors && ui.vendor == .claude {
                     Button { store.restoreAll() } label: {
@@ -109,43 +96,25 @@ struct ExpandedView: View {
             Rectangle().fill(T.line).frame(height: 1)
 
             if list.isEmpty {
-                Text(ui.filter != nil ? L("У цьому фільтрі зараз порожньо.")
-                     : (store.sessions.isEmpty ? L("Сесій немає. Жоден агент зараз не працює.")
-                        : L("Немає активних сесій %@.", "\(ui.vendor.title)")))
+                Text(store.sessions.isEmpty ? L("Сесій немає. Жоден агент зараз не працює.")
+                     : L("Немає активних сесій %@.", "\(ui.vendor.title)"))
                     .font(mono(11.5))
                     .foregroundColor(T.dim)
                     .padding(.horizontal, 14)
                     .frame(height: Geo.emptyH)
             } else {
-                HStack(spacing: 8) {
-                    Text(up(L("Час"))).frame(width: 42, alignment: .leading)
-                    Text(up(L("Проєкт · стан")))
-                    Spacer()
-                }
-                .font(mono(10, .medium))
-                .foregroundColor(T.muted)
-                .padding(.horizontal, 14)
-                .frame(height: Geo.colHeaderH)
+                TabBar(ui: ui, sessions: mine)
                 .overlay(alignment: .bottom) {
                     if Theme.current.asgard { BifrostLine().padding(.horizontal, 6) }
                     else { Rectangle().fill(Theme.current.kind == .native ? T.line : T.amber).frame(height: 1).padding(.horizontal, 6) }
                 }
 
-                ScrollView(.vertical, showsIndicators: list.count > Geo.maxRows) {
-                    VStack(spacing: Geo.rowGap) {
-                        ForEach(Geo.listItems(list)) { item in
-                            switch item {
-                            case .section(let g, let sessions):
-                                SectionHeader(group: g, sessions: sessions)
-                            case .session(let s):
-                                SessionBlock(session: s, store: store, ui: ui)
-                                    .opacity(sessionGroup(s) == .idle ? 0.62 : 1)   // неактивні — на другому плані
-                            }
-                        }
-                    }
-                    .padding(6)
+                // гортається, лише коли сесій більше, ніж вміщує панель
+                if list.count > Geo.maxRows {
+                    ScrollView(.vertical, showsIndicators: true) { rows(list) }
+                } else {
+                    rows(list)
                 }
-                .scrollDisabled(list.count <= Geo.maxRows)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
@@ -154,32 +123,141 @@ struct ExpandedView: View {
     }
 }
 
-/// Заголовок розділу списку: кольорова точка, назва, кількість і лінія до краю
-struct SectionHeader: View {
-    let group: SessionGroup
-    let sessions: [Session]
+extension ExpandedView {
+    func rows(_ list: [Session]) -> some View {
+        VStack(spacing: Geo.rowGap) {
+            ForEach(list) { s in
+                SessionBlock(session: s, store: store, ui: ui)
+                    .opacity(sessionGroup(s) == .idle ? 0.62 : 1)   // неактивні — на другому плані
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, 2)
+        .padding(.bottom, 6)
+    }
+}
 
-    var color: Color {
-        switch group {
+/// Зведення в заголовку панелі: сесії в роботі, саб-агенти в роботі, фонові процеси, що працюють
+struct HeaderChips: View {
+    let sessions: [Session]
+    var onTap: () -> Void = {}      // клік по чипу — вкладка «В роботі»
+
+    var body: some View {
+        let live = LiveCounts(sessions)
+        let working = live.sessions, agents = live.agents, bg = live.bg
+        HStack(spacing: 5) {
+            if working > 0 {
+                chip(AnyView(Circle().fill(LightState.working.color).frame(width: 6, height: 6)), working,
+                     LightState.working.color, L("Сесії в роботі: %@", "\(working)"))
+            }
+            if agents > 0 {
+                chip(AnyView(Image(systemName: "arrow.triangle.branch").font(.system(size: 9, weight: .semibold))), agents,
+                     Color(hex: 0x6fd8ff), L("Саб-агенти в роботі: %@", "\(agents)"))
+            }
+            if bg > 0 {
+                chip(AnyView(Text(">_").font(.system(size: 9, weight: .bold, design: .monospaced))), bg,
+                     bgTint, L("Фонові процеси: %@", "\(bg)"))
+            }
+        }
+        .fixedSize()
+    }
+
+    func chip(_ icon: AnyView, _ n: Int, _ color: Color, _ tip: String) -> some View {
+        let r: CGFloat = Theme.current.kind == .native ? 6 : (Theme.current.asgard ? 2 : 0)
+        return HStack(spacing: 4) {
+            icon
+            Text("\(n)").font(mono(10.5, .bold)).monospacedDigit()
+        }
+        .foregroundColor(color)
+        .padding(.horizontal, 6)
+        .frame(height: 20)
+        .background(RoundedRectangle(cornerRadius: r, style: .continuous).fill(T.cell))
+        .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).stroke(T.line, lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
+        .help(tip)
+    }
+}
+
+/// Вкладки панелі: значок стану, назва, кількість. «Увага» — лише коли в ній щось є.
+struct TabBar: View {
+    @ObservedObject var ui: UIState
+    let sessions: [Session]     // усі сесії агента
+
+    var body: some View {
+        let current = Tabs.effective(ui.tab, sessions)
+        HStack(spacing: 2) {
+            ForEach(Tabs.shown(sessions), id: \.self) { g in
+                let list = Tabs.sessions(g, sessions)
+                TabButton(group: g, count: list.count, on: g == current, color: TabBar.color(g, list)) { ui.tab = g }
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: Geo.tabBarH)
+    }
+
+    static func color(_ g: SessionGroup, _ list: [Session]) -> Color {
+        switch g {
         // як лічильник: червоний, а якщо лише «в чаті» — жовтий
-        case .attention: return sessions.contains { $0.display != .info } ? LightState.blocked.color : LightState.info.color
+        case .attention: return list.contains { $0.display != .info } ? LightState.blocked.color : LightState.info.color
         case .done: return LightState.done.color
         case .working: return LightState.working.color
+        case .paused: return LightState.paused.color
         case .idle: return T.muted
+        }
+    }
+}
+
+struct TabButton: View {
+    let group: SessionGroup
+    let count: Int
+    let on: Bool
+    let color: Color
+    let action: () -> Void
+    @State private var hover = false
+
+    var native: Bool { Theme.current.kind == .native }
+
+    @ViewBuilder var icon: some View {
+        switch group {
+        case .done: Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy))
+        case .paused: Image(systemName: "pause.fill").font(.system(size: 8, weight: .bold))
+        default: Circle().frame(width: 6, height: 6)
         }
     }
 
     var body: some View {
-        HStack(spacing: 7) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(up(group.title)).font(mono(10, .bold)).foregroundColor(group == .idle ? T.muted : color)
-            Text("\(sessions.count)").font(mono(10, .medium)).foregroundColor(T.muted)
-            Rectangle().fill(T.line).frame(height: 1)
+        Button(action: action) {
+            HStack(spacing: 5) {
+                icon.foregroundColor(count > 0 ? color : T.dim)
+                Text(up(group.tabTitle))
+                    .font(Theme.current.mono ? mono(10, .bold) : .system(size: 11.5, weight: .semibold))
+                    .foregroundColor(on ? T.text : (count > 0 ? T.muted : T.dim))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text("\(count)")
+                    .font(mono(10.5, .bold))
+                    .foregroundColor(count > 0 ? color : T.dim)
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: Geo.tabBarH - 6)
+            .background(
+                Group {
+                    if native { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(on ? T.cellHover : (hover ? T.cell : .clear)) }
+                    else { Rectangle().fill(on ? T.cellHover : (hover ? T.cell : .clear)) }
+                }
+            )
+            .overlay(alignment: .bottom) {
+                if on { Rectangle().fill(color).frame(height: 2).padding(.horizontal, native ? 6 : 0) }
+            }
+            .contentShape(Rectangle())
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 4)
-        .padding(.top, 6)
-        .frame(height: Geo.sectionH, alignment: .center)
+        .buttonStyle(.plain)
+        .disabled(count == 0)
+        .onHover { hover = $0 && count > 0 }
+        .help(L("%@: %@", group.title, "\(count)"))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
