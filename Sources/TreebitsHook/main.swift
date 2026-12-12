@@ -14,7 +14,6 @@ import Darwin
 // MARK: - main
 
 var args = Array(CommandLine.arguments.dropFirst())
-var vendor = "claude"
 if let k = args.firstIndex(of: "--vendor"), k + 1 < args.count {
     vendor = args[k + 1].lowercased()
     args.removeSubrange(k...(k + 1))

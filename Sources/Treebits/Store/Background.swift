@@ -23,6 +23,18 @@ enum Background {
         .sorted { $0.startedAt < $1.startedAt }
     }
 
+    /// Сесія лишається «В роботі», бо агент чекає свій фоновий процес і продовжить, коли той завершиться.
+    /// «В чаті» без питання (просто звіт: «перевірка йде у фоні») теж перебиваємо, а справжнє
+    /// питання, готовий план чи помилку — ні: там потрібна людина.
+    static func keepsWorking(state: LightState, question: String?, waiting: Bool) -> Bool {
+        guard waiting else { return false }
+        switch state {
+        case .working, .done: return true
+        case .info: return question == nil
+        case .blocked, .cloud, .idle: return false        // idle від хука — свіжа сесія
+        }
+    }
+
     /// Агент чекає на свої фонові задачі: є жива, запущена в поточній задачі й не надто давня.
     /// Сервер, запущений кілька задач тому, сесію синьою не тримає.
     static func awaited(_ tasks: [BgTask], taskStartedAt: Date?, now: Date) -> BgTask? {

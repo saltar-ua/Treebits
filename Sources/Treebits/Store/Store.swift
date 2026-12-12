@@ -368,7 +368,8 @@ final class Store: ObservableObject {
         // Саб-агенти чи фонові процеси поточної задачі ще працюють — синій, навіть якщо головний
         // агент уже зупинився: коли процес завершиться, Claude отримає результат і продовжить
         let subRecent = (s.subagentActivity.map { now.timeIntervalSince($0) < 90 } ?? false)
-            || s.subagents.contains { $0.running } || s.waitingBg
+            || s.subagents.contains { $0.running }
+        if Background.keepsWorking(state: s.state, question: s.question, waiting: s.waitingBg) { return .working }
         let lastSign = max(s.updatedAt, s.subagentActivity ?? .distantPast)
         let pendingAlive = s.pending > 0 && now.timeIntervalSince(lastSign) < 15 * 60
         if s.state != .info && (subRecent || (s.state == .working && pendingAlive)) { return .working }

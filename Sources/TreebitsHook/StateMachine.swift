@@ -93,20 +93,21 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) {
         }
 
     case "UserPromptSubmit":
+        let prompt = String(((input["prompt"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+        // службові повідомлення (від агентів, нотифікації фонових задач) — не новий промпт людини,
+        // а продовження тієї самої задачі: зроблене й час початку не скидаємо
+        let injected = ["<agent-message", "<task-notification", "<system-reminder", "<teammate-message"]
+            .contains { prompt.hasPrefix($0) }
         s["awaiting_cloud"] = false
         state = "working"; mainStopped = false; question = nil
         if vendor != "claude" { pending = 0; s["last_message"] = nil }
-        s["did_work"] = false
-        s["task_started_at"] = now
-        s["task_duration"] = nil
         s["activity"] = L("Думає…")
-        s["current_todo"] = nil
-        if let p = input["prompt"] as? String {
-            let prompt = String(p.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
-            // службові повідомлення (від агентів, нотифікації задач) — не промпт користувача
-            let injected = ["<agent-message", "<task-notification", "<system-reminder", "<teammate-message"]
-                .contains { prompt.hasPrefix($0) }
-            if !injected {
+        if !injected {
+            s["did_work"] = false
+            s["task_started_at"] = now
+            s["task_duration"] = nil
+            s["current_todo"] = nil
+            if !prompt.isEmpty {
                 s["last_prompt"] = prompt
                 if s["first_prompt"] == nil { s["first_prompt"] = prompt }
             }
