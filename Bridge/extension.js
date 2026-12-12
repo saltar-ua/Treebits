@@ -60,10 +60,16 @@ async function handle(file) {
       }
     } else {
       const all = await vscode.commands.getCommands(true);
-      const prefer = ['claude-vscode.focus', 'claude-code.focus', 'claude-vscode.sidebar.open', 'claude-vscode.editor.openLast'];
-      const pick = prefer.find((c) => all.includes(c)) || all.find((c) => /claude/i.test(c) && /focus/i.test(c));
-      if (pick) await vscode.commands.executeCommand(pick);
-      res.focusCommand = pick || null;
+      // саме ця розмова: розширення Claude Code відкриває вкладку сесії за її id (або показує вже відкриту)
+      if (cmd.action === 'focus' && cmd.session && all.includes('claude-vscode.editor.open')) {
+        await vscode.commands.executeCommand('claude-vscode.editor.open', cmd.session);
+        res.focusCommand = 'claude-vscode.editor.open';
+      } else {
+        const prefer = ['claude-vscode.focus', 'claude-code.focus', 'claude-vscode.sidebar.open', 'claude-vscode.editor.openLast'];
+        const pick = prefer.find((c) => all.includes(c)) || all.find((c) => /claude/i.test(c) && /focus/i.test(c));
+        if (pick) await vscode.commands.executeCommand(pick);
+        res.focusCommand = pick || null;
+      }
     }
   } catch (e) {
     res.ok = false;

@@ -56,4 +56,9 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(s["last_prompt"] as? String, "second")
         XCTAssertEqual(s["first_prompt"] as? String, "first")
     }
+
+    func testCursorReadNamesTheFile() {
+        XCTAssertTrue(describeTool("Read", ["target_file": "/p/src/README.md"]).hasSuffix("README.md"))
+        XCTAssertTrue(describeTool("Read", ["file_path": "/p/a.swift"]).hasSuffix("a.swift"))
+    }
 }

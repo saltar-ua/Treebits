@@ -384,7 +384,8 @@ final class Store: ObservableObject {
         if s.apiError != nil { return .idle }                     // обрив мережі / помилка API — сірий
         // Саб-агенти чи фонові процеси поточної задачі ще працюють — синій, навіть якщо головний
         // агент уже зупинився: коли процес завершиться, Claude отримає результат і продовжить
-        let subRecent = (s.subagentActivity.map { now.timeIntervalSince($0) < 90 } ?? false)
+        // (лише якщо саб-агент діяв уже після останньої події головного: інакше все вже скінчилось)
+        let subRecent = (s.subagentActivity.map { now.timeIntervalSince($0) < 90 && $0 > s.updatedAt } ?? false)
             || s.subagents.contains { $0.running }
         if Background.keepsWorking(state: s.state, question: s.question, waiting: s.waitingBg) { return .working }
         let lastSign = max(s.updatedAt, s.subagentActivity ?? .distantPast)

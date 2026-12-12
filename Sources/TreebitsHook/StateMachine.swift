@@ -13,7 +13,7 @@ import Darwin
 let workTools: Set<String> = [
     "Edit", "Write", "MultiEdit", "NotebookEdit", "Bash",                       // Claude Code
     "apply_patch", "shell", "local_shell", "exec_command", "write_stdin",     // Codex
-    "Shell", "Delete", "edit_file", "search_replace", "write", "run_terminal_cmd", // Cursor
+    "Shell", "Delete", "StrReplace", "edit_file", "search_replace", "write", "run_terminal_cmd", // Cursor
     "run_shell_command", "write_file", "replace",                              // Gemini CLI
 ]
 
@@ -167,6 +167,7 @@ func handle(_ event: String, _ input: [String: Any], _ file: URL) -> [String: An
         let tool = input["tool_name"] as? String ?? ""
         s["last_tool"] = tool
         if workTools.contains(tool) { s["did_work"] = true }
+        trackTodos(tool, input["tool_input"], &s)
         s["activity"] = describeTool(tool, input["tool_input"])
         if !mainStopped { state = "working"; question = nil }
 

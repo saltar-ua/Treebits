@@ -19,7 +19,7 @@ Nothing leaves your Mac: Treebits only reads local hook events and Claude Code t
 
 ## Housing and character
 
-Each agent has its own housing, stacked in the order Claude, Codex, Cursor, Gemini, Grok. Claude's housing is always visible; the others appear only while that agent has sessions. Below the stack sits one shared, thin “Settings” strip: it belongs to no agent. Housings never change size, and panels open beside the stack, level with the housing you clicked.
+Each agent has its own housing, stacked in the order Claude, Codex, Cursor, Gemini, Grok. Claude's housing is always visible; the others appear only while that agent has sessions. Below the stack sits one shared, thin “Settings” strip: it belongs to no agent. Housings never change size, and panels open beside the stack, their top edge level with the top of the housing you clicked, and grow downwards (they move up only when the screen runs out).
 
 Characters: a bear for Claude, a ghost with a wavy hem for Codex, an owl for Cursor and Grok, a jellyfish for Gemini. Moods and their animations are the same for everyone.
 
@@ -65,6 +65,7 @@ Each row shows how long the current state has lasted, e.g. “Waiting on cloud �
 - **Context:** at 80% or more an orange “CONTEXT 85%” tag appears, and one notification suggests running `/compact`.
 - **Hovering a row** shows two icon buttons: an arrow (go to the session's terminal) and a folder (open the project in Finder). Their names are in the tooltips.
 - **The model** is a tag next to the project name and next to each subagent.
+- **Git worktrees** (`git worktree add`, or a subagent's `.claude/worktrees/agent-…`) show the main repository's name as the project; the branch is in the bottom line.
 - **Clicking a session** switches to its tab or window. A green or yellow session then turns grey. It also clears when you switch to its tab yourself.
 - **Right click:** mark as idle, open the folder, copy the path.
 - **Under each session is a tree** with two groups: “Working” (expanded) and “Done” (collapsed). Every group header shows the same summary: ⑂ the number of subagents, >_ the number of background tasks and, if any failed, ✕ with how many. A running subagent shows what it's doing; a finished one shows ✓ with its duration, then tokens and type, e.g. “70.2k tokens · implementer · 3 min ago”.
@@ -112,7 +113,7 @@ What `install.sh` does:
 - builds `~/Applications/Treebits.app` (macOS 13+, arm64 and x86_64) and the hook binary `~/.claude/treebits/bin/treebits-hook`. If a version under an earlier name is installed, it removes its login item and the app and carries the settings and data over to Treebits;
 - the app identifier is the `BUNDLE_ID` variable at the top of `install.sh` (default `io.github.saltar-ua.treebits`), the version comes from the `VERSION` file;
 - **adds hooks to `~/.claude/settings.json`**: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SubagentStop`. Your existing hooks stay untouched, key order and indentation are preserved, and a copy `~/.claude/settings.json.treebits-backup` is made first. Safe to run again;
-- builds the Treebits Bridge extension from `Bridge/` and installs it into Cursor / VS Code if present (the app is found by bundle id, so a renamed one or one outside `/Applications` works too; reload the editor window afterwards: Developer: Reload Window). With it a click opens exactly the right window and terminal, and restoring types into the right terminal without stealing focus. In windows that were already open, run “Developer: Restart Extension Host”;
+- builds the Treebits Bridge extension from `Bridge/` and installs it into Cursor / VS Code if present (the app is found by bundle id, so a renamed one or one outside `/Applications` works too; reload the editor window afterwards: Developer: Reload Window). With it a click opens exactly the right window and terminal (for a session in the Claude Code panel, that very conversation), and restoring types into the right terminal without stealing focus. In windows that were already open, run “Developer: Restart Extension Host”;
 - launches Treebits. Restart `claude` sessions started before installation: hooks are picked up at start.
 
 Permissions:

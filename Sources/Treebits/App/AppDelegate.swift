@@ -236,7 +236,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch edge {
             case .left, .right:
                 panelLeft = edge == .right
-                alignTop = (anchorTop + anchorBottom) / 2 >= vis.midY
+                // верх панелі — на рівні верху корпусу, і панель росте вниз; вгору зсувається,
+                // лише коли знизу не вистачає екрана (нижче, при обмеженні py)
+                alignTop = true
             case .top, .bottom:
                 panelLeft = along >= 0.5
                 alignTop = edge == .top

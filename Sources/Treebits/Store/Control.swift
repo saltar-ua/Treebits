@@ -42,9 +42,14 @@ func sessionControl(_ c: [String: Any], hookState: LightState) -> SessionControl
 }
 
 /// Заморожувати можна лише процес агента: pid міг уже дістатися іншій програмі
+/// Чи це справді процес агента (захист від чужого pid). Встановлений Claude Code — це
+/// ~/.local/share/claude/versions/2.1.346, тож назва процесу — номер версії; дивимось і на шлях.
 func isAgentProcess(_ pid: Int32) -> Bool {
     guard pid > 1, let name = procInfo(pid)?.name.lowercased() else { return false }
-    return name.contains("claude") || name == "node" || name == "bun"
+    if name.contains("claude") || name == "node" || name == "bun" { return true }
+    var buf = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return false }
+    return String(cString: buf).lowercased().contains("claude")
 }
 
 extension Store {
